@@ -1,7 +1,7 @@
 /** The soundtrack: a bright four-bar loop, written out one sixteenth note at a time. */
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
-export const MODES = { menu: { bpm: 108 }, race: { bpm: 148 }, final: { bpm: 168 } };
+export const MODES = { menu: { bpm: 108 }, race: { bpm: 148 } };
 export const LOOP = 64;
 
 // C, G, A minor, F: one chord per bar.
@@ -26,7 +26,7 @@ export function playStep({ tone, noise }, mode, step, sixteenth, hype = false) {
 
   if (beat % 4 === 0) tone({ type: 'sine', freq: 150, to: 45, dur: 0.13, gain: 0.5 });
   if (beat === 4 || beat === 12) noise({ from: 2200, to: 1200, dur: 0.11, gain: 0.16 });
-  if (beat % 4 === 2 || (mode === 'final' && beat % 2 === 1)) noise({ from: 8000, to: 7000, dur: 0.04, gain: 0.07 });
+  if (beat % 4 === 2) noise({ from: 8000, to: 7000, dur: 0.04, gain: 0.07 });
   const lead = i % 2 === 0 ? TUNE[i / 2] : 0;
   if (lead) note('square', lead, 1.8, 0.075);
   if (hype) note('sine', chord[i % 3] + 24, 0.8, 0.05);

@@ -20,7 +20,7 @@ export function soundFor(event, player) {
 export function musicFor(game) {
   if (game.state === 'countdown') return null;
   if (game.state === 'menu' || game.state === 'finished') return 'menu';
-  return game.player.lap >= 2 ? 'final' : 'race';
+  return 'race';
 }
 
 /** Watches the race each frame and turns what happens into effects. The simulation knows nothing of this. */

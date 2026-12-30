@@ -110,7 +110,7 @@ test('a real race is heard: countdown, go, boost, turbo ready; pause and restart
   assert.equal(tune, 'race');
   game.player.lap = 2;
   drive(NO_INPUT, 0.1);
-  assert.equal(tune, 'final');
+  assert.equal(tune, 'race', 'the last lap keeps the same music');
   game.player.lap = 0;
   drive({ ...NO_INPUT, throttle: 1 }, 1);
   drive({ ...NO_INPUT, throttle: 1, boost: true }, 0.3);
@@ -135,7 +135,7 @@ test('a real race is heard: countdown, go, boost, turbo ready; pause and restart
   assert.equal(paused, true);
 });
 
-test('music keeps playing, goes quiet when muted or paused, and speeds up on the last lap', () => {
+test('music keeps playing, goes quiet when muted or paused', () => {
   const { log, AudioContext, storage } = fakeAudio();
   const sfx = createSfx({ AudioContext, storage });
   sfx.music('race');
@@ -150,7 +150,6 @@ test('music keeps playing, goes quiet when muted or paused, and speeds up on the
   const race = notesIn('race', 8);
   assert.ok(race > 100, `${race}`);
   assert.ok(notesIn('menu', 8) < race, 'the menu tune is calmer');
-  assert.ok(notesIn('final', 8) > race);
   assert.equal(notesIn(null, 1), 0);
   sfx.setPaused(true);
   assert.equal(notesIn('race', 1), 0);
