@@ -200,7 +200,7 @@ kbd { display: inline-grid; place-items: center; min-width: 32px; height: 30px; 
 .touch .reset { position: absolute; left: var(--edge); bottom: calc(var(--bottom) + 100px); width: 48px; height: 48px; }
 .is-touch .slot { display: none; }
 .is-touch .dash { top: calc(var(--top) + 122px); left: var(--edge); right: auto; bottom: auto; width: 128px; padding: 8px 12px 10px; border-radius: 16px; }
-.is-touch .dial { display: none; }
+#ui.is-touch .dial { display: none; }
 .is-touch .speed { position: static; display: flex; align-items: baseline; gap: 5px; }
 .is-touch .speed b { font-size: 26px; }
 .is-touch .gauge { margin-top: 5px; }
@@ -286,19 +286,50 @@ kbd { display: inline-grid; place-items: center; min-width: 32px; height: 30px; 
   .controls-toggle { display: block; }
   .controls { display: none; }
   .controls.open { display: block; }
-  .count { top: 17%; }
-  .count b { font-size: 84px; }
-  .count b.word { font-size: 60px; }
+  .count { top: calc(var(--top) + 72px); }
+  .count b { font-size: 72px; -webkit-text-stroke-width: 13px; }
+  .count b.word { font-size: 52px; }
+  .banner { top: calc(var(--top) + 80px); padding: 8px 20px 14px; }
+  .banner b { font-size: 30px; }
+  .banner span { font-size: 14px; }
+  .wrong { top: calc(var(--top) + 90px); }
   .lights i { width: 22px; height: 22px; }
-  .is-touch .dash { top: var(--top); left: calc(var(--edge) + 142px); width: 118px; }
+  /* Sideways phones are short, so every panel and button is trimmed to leave the road in view. */
+  .is-touch .place b { font-size: 48px; }
+  .is-touch .place i { font-size: 17px; }
+  .is-touch .place small { font-size: 12px; }
+  .is-touch .lap { padding: 2px 9px 3px; border-left-width: 9px; font-size: 12px; }
+  .is-touch .lap b { font-size: 15px; }
+  .is-touch .dash { top: var(--top); left: calc(var(--edge) + 112px); width: 92px; padding: 5px 9px 7px; border-radius: 12px; }
+  .is-touch .speed b { font-size: 20px; }
+  .is-touch .speed span { font-size: 11px; }
+  .is-touch .gauge { margin-top: 3px; }
+  .is-touch .gauge > span { font-size: 10px; margin-bottom: 1px; }
+  .is-touch .gauge div { height: 6px; }
   /* The speed panel sits top left here, so on short sideways phones the clock shifts right of it. */
-  .is-touch .times { left: max(50%, calc(var(--edge) + 326px)); padding: 5px 9px 7px; }
-  .is-touch .clock { font-size: 19px; }
-  .is-touch .splits { font-size: 11px; }
-  .is-touch .corner { flex-direction: row-reverse; }
-  .is-touch .map { width: 88px; height: 100px; }
+  .is-touch .times { left: max(50%, calc(var(--edge) + 266px)); padding: 4px 8px 5px; border-radius: 12px; }
+  .is-touch .clock { font-size: 17px; }
+  .is-touch .splits { font-size: 10px; }
+  .is-touch .corner { flex-direction: row-reverse; gap: 8px; }
+  .is-touch .corner-buttons { gap: 8px; }
+  .is-touch .round { width: 42px; height: 42px; padding: 7px; border-width: 3px; }
+  .is-touch .map { width: 74px; height: 84px; }
+  .touch button { border-width: 3px; font-size: 12px; }
+  .steer { gap: 10px; }
+  .steer button { width: 64px; height: 66px; border-radius: 20px; }
+  .pedals { grid-template-columns: 50px 50px 66px; gap: 8px; }
+  .pedals .item { width: 50px; height: 50px; border-radius: 15px; }
+  .pedals .turbo { height: 44px; border-radius: 15px; }
+  .pedals .slide { width: 50px; height: 56px; border-radius: 15px; }
+  .pedals .brake { width: 50px; height: 50px; border-radius: 15px; }
+  .pedals .go { width: 66px; height: 68px; border-radius: 20px; font-size: 18px; }
+  .touch .reset { bottom: calc(var(--bottom) + 80px); width: 40px; height: 40px; }					  
   .pause .card { gap: 12px; padding: 30px 26px 24px; }
 }
+/* Upright phones keep the speed panel under the lap counter, so messages start below it. */
+@media (max-width: 600px) and (orientation: portrait) {
+  .is-touch .count, .is-touch .banner, .is-touch .wrong { top: max(34%, calc(var(--top) + 232px)); }
+}																							
 @media (prefers-reduced-motion: reduce) {
   #ui *, #ui *::before, #ui *::after { animation: none !important; transition: none !important; }
   .rush { display: none; }
