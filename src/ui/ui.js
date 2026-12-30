@@ -366,7 +366,10 @@ export function createUI(root, { track, onStart, onRestart, onResume, onPause, o
           if (e.type === 'cannon') banner('Kaboom!', 'Shortcut', 1.6);
           if (e.type === 'route') banner(ROUTES[e.route].name, { turbo: 'No rails. Hold your line', loot: 'Grab the boxes', bouncy: 'Boing!' }[e.route], 1.4);
           if (e.type === 'fuel') banner('Fuel full', 'Hold Shift and jump', 1.6);
-          if (e.type === 'land' && e.quality === 'smooth') banner('Smooth landing', 'Speed bonus', 1.1);
+		  if (e.type === 'golden') banner('Golden mushroom!', `Keep ${track.lucky.lateral > 0 ? 'right' : 'left'} and hit it`, 1.6);
+          if (e.type === 'leap') banner('Mega leap!', 'Over the wobbly bridge', 2);
+          if (e.type === 'land' && e.leap) banner('Nailed it!', 'Bridge skipped', 1.4);
+          else if (e.type === 'land' && e.quality === 'smooth') banner('Smooth landing', 'Speed bonus', 1.1);
         }
         if (e.type !== 'lap' || e.kart !== game.player || e.kart.finished) continue;
         const times = e.kart.lapTimes;

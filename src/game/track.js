@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
-import { CHECKPOINTS, MEGA_JUMP, PHYSICS, ROAD_HALF_WIDTH, WALL_OFFSET } from './config.js';
+import { CHECKPOINTS, LAPS, MEGA_JUMP, PHYSICS, ROAD_HALF_WIDTH, WALL_OFFSET } from './config.js';
 import { clamp, mod, seededRandom, wrapDelta } from './math.js';
 
 // [x, y, z] control points of the floating circuit. The race starts at the first one, heading +z.
@@ -135,6 +135,8 @@ export function createTrack() {
     /** Race clock in seconds. Drives everything that moves. */
     time: 0,
     hazards: [], boostPads: [], ramps: [], cannon: null, variant: 0,
+    // Where the golden mushroom throws a kart, and whether it is golden right now.
+    leapTo: bridge.to + 38, lucky: null, luck: [], golden: false,							 
   };
 
   const rampAt = (r) => {
@@ -284,7 +286,8 @@ export function createTrack() {
     const hazards = [];
     const add = (kind, s, extra) => hazards.push({ kind, s, phase: random() * 6.28, lateral: 0, ...extra });
     for (const [x, z] of [[-86, -112], [-87, -82], [-90, -55]]) add('mushroom', mark(x, z) + random() * 8, { lateral: pick([-4.5, -2, 2, 4.5]), radius: 1.6 });
-    add('mushroom', mark(200, -146), { lateral: 3 * flip(), radius: 1.6 });
+	// The mushroom before the wobbly bridge is always there. On lucky laps it turns golden.
+    add('mushroom', mark(200, -146), { lateral: 3 * flip(), radius: 1.6, lucky: true });
     add('hammer', mark(-124, -5), { speed: flip() * (1.5 + random() * 0.5), radius: 1.1, reach: 6.5 });
     add('swinger', mark(-130, 40), { speed: 1.5 + random() * 0.5, radius: 1.6, reach: 7 });
     add('swinger', mark(100, 268) + 18, { speed: 1.2 + random() * 0.6, radius: 1.6, reach: 7 });
@@ -306,6 +309,12 @@ export function createTrack() {
       }
     }
 
+  // Its own dice, so the luck never changes where anything else lands.
+    const luck = seededRandom(seed * 31337 + 5);
+    track.luck = Array.from({ length: LAPS }, () => luck() < 0.5);
+    if (!track.luck.includes(true)) track.luck[Math.floor(luck() * LAPS)] = true;
+    track.golden = false;
+    track.lucky = track.hazards.find((h) => h.lucky);
     track.cannon = { s: mark(0, 165), to: mark(145, 246), lateral: 4.6 * flip(), radius: 2, phase: random() * 10, period: 10, open: 6 };
   }
 

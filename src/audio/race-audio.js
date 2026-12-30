@@ -10,7 +10,7 @@ export function soundFor(event, player) {
     case 'land': return event.quality === 'ok' ? 'land' : event.quality;
     case 'lap': return player.lap === 2 ? 'finalLap' : 'lap';
     case 'pickup': case 'fuel': case 'bounce': case 'cannon': case 'finish':
-    case 'wall': case 'hit': case 'blocked': case 'fall': case 'reset':
+    case 'golden': case 'leap': case 'wall': case 'hit': case 'blocked': case 'fall': case 'reset':
       return event.type;
     default: return null;
   }

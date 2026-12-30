@@ -66,7 +66,7 @@ function respawn(kart, track) {
   return wrapDelta(kart.s - from, track.length);
 }
 
-/** The cannon fires a kart along the road and high above it. */
+/** The cannon or the golden mushroom sends a kart along the road and high above it. */
 function fly(kart, dt, track) {
   const f = kart.flight;
   const from = kart.s;
@@ -77,7 +77,7 @@ function fly(kart, dt, track) {
   const p = track.pointAt(s, lateral);
   kart.x = p.x;
   kart.z = p.z;
-  kart.y = track.frame(s).y + track.rampHeight(s, lateral) + Math.sin(Math.PI * k) * 16;
+  kart.y = track.frame(s).y + track.rampHeight(s, lateral) + Math.sin(Math.PI * k) * f.height;
   kart.heading = p.heading;
   kart.lateral = lateral;
   kart.s = ((s % track.length) + track.length) % track.length;
@@ -87,10 +87,11 @@ function fly(kart, dt, track) {
     kart.flight = null;
     kart.airborne = false;
     kart.airTime = 0;
-    kart.vx = Math.sin(p.heading) * 34;
-    kart.vz = Math.cos(p.heading) * 34;
-    kart.speed = 34;
+    kart.vx = Math.sin(p.heading) * f.exit;
+    kart.vz = Math.cos(p.heading) * f.exit;
+    kart.speed = f.exit;
     result.landed = 'smooth';
+	result.leapt = f.golden;						
   }
   return result;
 }
@@ -323,13 +324,19 @@ function touchDown(kart, steer) {
   return 'ok';
 }
 
+function launch(kart, track, to, { duration, height, exit, golden = false }) {
+  kart.flight = { from: kart.s, length: wrapDelta(to - kart.s, track.length), lateral: kart.lateral, t: 0, duration, height, exit, golden };
+  Object.assign(kart, { airborne: true, drifting: false, driftCharge: 0, boosting: false, offroad: false, wrongWay: false, spin: 0 });
+}
 /** Mushrooms launch, the cannon fires and everything else knocks karts aside. */
 export function collideHazards(karts, track) {
   const events = [];
   const cannon = track.cannon;
   for (const h of track.hazards) {
     for (const sphere of track.hazardSpheres(h)) {
-      const min = sphere.r + KART_RADIUS;
+      const golden = h.lucky && track.golden;
+      // The golden one is a little bigger, so a good line is rewarded.
+      const min = sphere.r + KART_RADIUS + (golden ? 0.7 : 0);
       for (const kart of karts) {
         if (kart.flight || kart.falling) continue;
         let dx = kart.x - sphere.x;
@@ -337,6 +344,13 @@ export function collideHazards(karts, track) {
         const d = Math.hypot(dx, dz);
         if (d >= min || Math.abs(kart.y + 0.8 - sphere.y) > sphere.r + 1.2) continue;
         if (h.kind === 'mushroom') {
+          const road = track.frame(sphere.s).heading;
+          // Only a kart heading the right way is thrown forwards.
+          if (golden && !kart.finished && kart.vx * Math.sin(road) + kart.vz * Math.cos(road) > 0) {
+            launch(kart, track, track.leapTo, { duration: 3.2, height: 26, exit: 40, golden: true });
+            events.push({ type: 'leap', kart });
+            continue;
+          }
           if (kart.bounce > 0) continue;
           kart.bounce = 0.6;
           kart.airborne = true;
@@ -371,11 +385,7 @@ export function collideHazards(karts, track) {
     for (const kart of karts) {
       if (kart.flight || kart.airborne || kart.falling || kart.finished) continue;
       if (Math.hypot(kart.x - p.x, kart.z - p.z) > cannon.radius + KART_RADIUS || Math.abs(kart.y - p.y) > 3) continue;
-      const length = wrapDelta(cannon.to - kart.s, track.length);
-      kart.flight = { from: kart.s, length, lateral: kart.lateral, t: 0, duration: 2.2 };
-      kart.airborne = true;
-      kart.drifting = false;
-      kart.spin = 0;
+	  launch(kart, track, cannon.to, { duration: 2.2, height: 16, exit: 34 });
       events.push({ type: 'cannon', kart });
     }
   }

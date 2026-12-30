@@ -27,18 +27,34 @@ export function createHazards(track) {
   let parts = [];
   let cannon = null;
 
-  function mushroom(h) {
+  const gold = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#8a5a00' });
+  const beamMaterial = new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const starMaterial = new THREE.MeshBasicMaterial({ color: '#fff07a', toneMapped: false, fog: false });
+  let lucky = null;	   
+  function mushroom(h, golden = false) {
     const node = new THREE.Group();
     const r = h.radius;
-    const cap = paint(new THREE.SphereGeometry(r * 1.35, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.75, 1).translate(0, 0.9, 0), '#ff3d6e');
+    const cap = paint(new THREE.SphereGeometry(r * 1.35, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.75, 1).translate(0, 0.9, 0), golden ? '#ffc928' : '#ff3d6e');
     const spots = [0, 1.7, 3.1, 4.5].map((a) => paint(new THREE.SphereGeometry(0.28, 8, 6).translate(Math.cos(a) * r, 1.6, Math.sin(a) * r), P.cream));
-    mesh(merge([cap, paint(new THREE.CylinderGeometry(r * 0.55, r * 0.7, 1, 14).translate(0, 0.45, 0), '#ffe3b8'), ...spots]), node);
+    const body = mesh(merge([cap, paint(new THREE.CylinderGeometry(r * 0.55, r * 0.7, 1, 14).translate(0, 0.45, 0), '#ffe3b8'), ...spots]), node);
+    if (golden) body.material = gold;
     const f = face(1.3);
     f.position.set(0, 0.55, -r * 0.72);
     node.add(f);
     return node;
   }
 
+  /** The lucky look: a gold cap, a beam seen from far off and a spinning star. */
+  function goldenMushroom(h) {
+    const node = mushroom(h, true);
+    node.scale.setScalar(1.35);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.6, 60, 18, 1, true).translate(0, 31, 0), beamMaterial);
+    const shape = new THREE.Shape(Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2 + Math.PI / 2; const r = i % 2 ? 0.5 : 1.15; return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r); }));
+    const star = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: false }).translate(0, 0, -0.15), starMaterial);
+    node.add(beam, star);
+    node.userData.star = star;
+    return node;
+  }
   function ball(radius, colour, band) {
     const node = new THREE.Group();
     const body = new THREE.Group();
@@ -56,6 +72,7 @@ export function createHazards(track) {
     group.traverse((o) => { if (o !== group) o.geometry?.dispose(); });
     group.clear();
     built = track.hazards;
+	lucky = null;			 
     parts = track.hazards.map((h) => {
       const node = new THREE.Group();
       group.add(node);
@@ -66,6 +83,13 @@ export function createHazards(track) {
         const p = track.pointAt(h.s, h.lateral);
         m.position.set(p.x, p.y, p.z);
         m.rotation.y = p.heading;
+        if (h.lucky) {
+          const shiny = goldenMushroom(h);
+          shiny.position.copy(m.position);
+          shiny.rotation.y = p.heading;
+          node.add(shiny);
+          lucky = { plain: m, shiny };
+        }
         return { h, node: m };
       }
       if (h.kind === 'roller') {
@@ -121,6 +145,13 @@ export function createHazards(track) {
     group,
     update() {
       if (built !== track.hazards) rebuild();
+      if (lucky) {
+        lucky.plain.visible = !track.golden;
+        lucky.shiny.visible = track.golden;
+        const star = lucky.shiny.userData.star;
+        star.position.y = 4.6 + Math.sin(clock.value * 4) * 0.35;
+        star.rotation.y = clock.value * 3;
+      }
       for (const part of parts) {
         const { h } = part;
         if (part.node) {

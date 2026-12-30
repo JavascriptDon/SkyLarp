@@ -1,7 +1,7 @@
 import { LAPS, RACERS } from './config.js';
 import { createKart, updateKart, resetKart, collideKarts, collideHazards, NO_INPUT } from './kart.js';
 import { updateProgress, updatePositions } from './race.js';
-import { seededRandom } from './math.js';
+import { seededRandom, wrapDelta } from './math.js';
 import { GHOST_INTERVAL, ghostAt, ghostFrame } from './ghost.js';
 
 const MAX_STEP = 1 / 60;
@@ -20,6 +20,7 @@ export function createGame(track, { seed = null, opponents = RACERS.length - 1, 
     best: ghosts?.load(track.length) ?? null, ghost: null, record: null,
   };
   let frames = [];
+  let warnedLap = -1;				 
   let resumeTo = 'racing';
   let random = seededRandom(seed);
 
@@ -46,8 +47,11 @@ export function createGame(track, { seed = null, opponents = RACERS.length - 1, 
     frames = [ghostFrame(game.player, 0)];
     game.ghost = null;
     game.record = null;
+	warnedLap = -1;			   
   }
 
+  /** The golden mushroom follows the player's lap, so everyone sees the same thing. */
+  const shine = () => { track.golden = !game.player.finished && !!track.luck[game.player.lap]; };
   function record() {
     const { player } = game;
     if (player.finished || game.time - frames[frames.length - 1][0] >= GHOST_INTERVAL - 1e-6) frames.push(ghostFrame(player, game.time));
@@ -64,7 +68,7 @@ export function createGame(track, { seed = null, opponents = RACERS.length - 1, 
     ghosts?.save(game.best);
   }
 
-  game.start = () => { setup(); game.ghost = game.best && ghostAt(game.best, 0, track.length); game.countdown = 3.5; game.state = 'countdown'; };
+  game.start = () => { setup(); game.ghost = game.best && ghostAt(game.best, 0, track.length); shine(); game.countdown = 3.5; game.state = 'countdown'; };
   game.toMenu = () => { setup(); game.state = 'menu'; };
   game.pause = () => {
     if (game.state === 'racing' || game.state === 'countdown') { resumeTo = game.state; game.state = 'paused'; }
@@ -103,9 +107,10 @@ export function createGame(track, { seed = null, opponents = RACERS.length - 1, 
     track.time = game.time;
     game.goTimer = Math.max(0, game.goTimer - dt);
 
+	shine();		
     for (const kart of game.karts) {
       let input = kart.isPlayer ? playerInput : controller?.drive(kart, game, dt, random) ?? NO_INPUT;
-      if (input.reset) { resetKart(kart, track); game.events.push({ type: 'reset', kart }); }
+      if (input.reset && !kart.flight) { resetKart(kart, track); game.events.push({ type: 'reset', kart }); }
       if (kart.finished && kart.isPlayer) input = NO_INPUT;
       const speedScale = controller && !kart.isPlayer ? controller.speedScale(kart, game) : 1;
       const result = updateKart(kart, input, dt, track, speedScale);
@@ -113,7 +118,7 @@ export function createGame(track, { seed = null, opponents = RACERS.length - 1, 
       if (result.hitWall > 6) game.events.push({ type: 'wall', kart });
       if (result.fell) game.events.push({ type: 'fall', kart });
       if (result.launched) game.events.push({ type: 'launch', kart });
-      if (result.landed) game.events.push({ type: 'land', kart, quality: result.landed });
+      if (result.landed) game.events.push({ type: 'land', kart, quality: result.landed, leap: result.leapt });
       if (result.fuelled) game.events.push({ type: 'fuel', kart });
       const lane = track.lane(kart.s, kart.lateral);
       const route = lane && lane.k > 0.5 ? lane.type : null;
@@ -126,6 +131,14 @@ export function createGame(track, { seed = null, opponents = RACERS.length - 1, 
     collideKarts(game.karts);
     game.events.push(...collideHazards(game.karts, track));
     items?.update(game, dt, random);
+   // Give the player time to line up for the golden mushroom.
+    const { player } = game;
+    const ahead = track.lucky ? wrapDelta(track.lucky.s - player.s, track.length) : -1;
+    shine();
+    if (track.golden && !player.flight && warnedLap !== player.lap && ahead > 0 && ahead < 140) {
+      warnedLap = player.lap;
+      game.events.push({ type: 'golden', kart: player });
+    }
     updatePositions(game.karts);
     record();
     if (game.player.finished) finishRace();

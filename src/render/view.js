@@ -38,6 +38,7 @@ export function createCameraRig(track) {
   let menuTime = 0;
   let shake = 0;
   let air = 0;
+  let soar = 0;			   
   let last = { x: 0, z: 0, state: '' };
 
   function menu(dt, size) {
@@ -87,20 +88,22 @@ export function createCameraRig(track) {
     // Long flights swing the camera out to the side for the drama shot.
     air = damp(air, kart.flight || (kart.airborne && kart.airTime > 0.18) ? 1 : 0, 4, dt);
     distance = damp(distance, 6.7 + pace * 0.75 + (fast ? 0.9 : 0), 4, dt);
+    // The golden leap pulls further back, to show the bridge passing underneath.
+    soar = damp(soar, kart.flight?.golden ? 1 : 0, 4, dt);									  
     const portrait = clamp(1.25 - size.w / size.h, 0, 0.8);
-    fov = damp(fov, 60 + pace * 8 + (fast ? 9 : 0) + air * 8 + portrait * 14, 5, dt);
+    fov = damp(fov, 60 + pace * 8 + (fast ? 9 : 0) + air * 8 + portrait * 14 + soar * 9, 5, dt);
 
     const e = smooth(0, 1, intro);
     const swing = (1 - e) * 2.5;
     const angle = heading + Math.PI - swing + air * 0.55;
-    const r = lerp(5.6, distance + portrait * 2 + air * 3, e);
+    const r = lerp(5.6, distance + portrait * 2 + air * 3 + soar * 4, e);
     const x = kart.x + Math.sin(angle) * r;
     const z = kart.z + Math.cos(angle) * r;
-    let y = height + lerp(1.5, 3.15, e) + air * 1.6;
+    let y = height + lerp(1.5, 3.15, e) + air * 1.6 + soar * 2.5;
     // Stay above the road behind, which may be higher than the kart on the plunges.
     if (!kart.airborne && !kart.falling) y = Math.max(y, track.frame(kart.s - r).y + track.rampHeight(kart.s - r, kart.lateral) + 1.6);
 
-    const bumps = { wall: 0.3, hit: 0.5, land: 0.45, bounce: 0.35, cannon: 0.8, fall: 0.4, boost: 0.18 };
+    const bumps = { wall: 0.3, hit: 0.5, land: 0.45, bounce: 0.35, cannon: 0.8, leap: 0.8, fall: 0.4, boost: 0.18 };
     for (const event of game.events) if (event.kart === kart && bumps[event.type]) shake = Math.max(shake, bumps[event.type]);
     shake = damp(shake, 0, 6, dt);
     const t = clock.value;

@@ -158,6 +158,8 @@ export function createEffects() {
           // Speed streaks whip past the player.
           if (k.isPlayer && (k.speed > 36 || k.flight)) light.emit(k.x + k.vx * 0.25 + rand(7), k.y + 1 + rand(3), k.z + k.vz * 0.25 + rand(7), -k.vx * 0.4, 0, -k.vz * 0.4, n % 2 ? '#ffffff' : '#9ff6ff', { life: 0.25, size: 0.2 });
           if (fast) light.emit(k.x - fx * 2 - fz * side * 0.3, k.y + 0.6 + rand(0.1), k.z - fz * 2 + fx * side * 0.3, k.vx * 0.55 + rand(1.2), rand(1), k.vz * 0.55 + rand(1.2), n % 3 ? k.accent : '#fff3b0', { life: 0.3, size: 0.5, grow: -0.35 });
+		 // A golden comet tail for the mushroom leap.
+          if (k.flight?.golden) for (let q = 0; q < 3; q++) light.emit(k.x + rand(1.1), k.y + 0.5 + rand(0.7), k.z + rand(1.1), rand(2), rand(2), rand(2), q ? '#ffd23f' : '#fff7c2', { life: 0.8, size: 0.75, grow: -0.6 });			 
           if (k.spin > 0) light.emit(k.x + rand(0.9), k.y + 1.9, k.z + rand(0.9), k.vx, 0.6, k.vz, P.sun, { life: 0.35, size: 0.28 });
         }
       });
@@ -168,6 +170,7 @@ export function createEffects() {
         if (e.type === 'bounce') burst(k, ['#ff3d6e', '#ffffff', P.sun], 30, 9, { life: 0.7, size: 0.45, gravity: 10 });
         if (e.type === 'land') burst(k, e.quality === 'smooth' ? [P.mint, '#ffffff', P.sun] : ['#cdbcff'], e.quality === 'smooth' ? 40 : 18, 9, { life: 0.5, size: 0.4, gravity: 8, drag: 1 });
         if (e.type === 'cannon') { burst(k, [P.sun, P.coral, '#ffffff'], 90, 14, { life: 0.9, size: 0.8, drag: 1.5 }); burst(k, ['#cdbcff'], 20, 5, { life: 1.1, size: 1.5, grow: 3, alpha: 0.7, drag: 2 }, dust); }
+		if (e.type === 'leap') burst(k, ['#ffd23f', '#ffffff', '#ff5fc0'], 90, 13, { life: 0.9, size: 0.7, gravity: 6, drag: 1.2 });																															
         if (e.type === 'fuel') burst(k, ['#4ff2ff', '#ffffff'], 40, 8, { life: 0.6, size: 0.4 });
         if (e.type === 'wall') burst(k, ['#fff1c9', P.sun], 14, 6, { life: 0.35, size: 0.22, gravity: 14 });
         if (e.type === 'pickup') burst(k, [P.sun, P.mint, P.pink], 24, 6, { life: 0.55, size: 0.36, gravity: 5 });
