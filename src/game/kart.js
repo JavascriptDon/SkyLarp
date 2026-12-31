@@ -190,11 +190,23 @@ export function updateKart(kart, input, dt, track, speedScale = 1) {
 
   kart.vx = fx * forward + rx * side;
   kart.vz = fz * forward + rz * side;
-  kart.x += kart.vx * dt;
-  kart.z += kart.vz * dt;
   kart.speed = forward;
 
-  const loc = track.locate(kart.x, kart.z, kart.trackIndex);
+  const onLoop = track.loop && track.inside(kart.s, track.loop);
+  let loc;
+  if (onLoop) {
+    // Drive in the unrolled road plane. World X/Z alone is ambiguous at the crown.
+    const s = kart.s + kart.vz * dt;
+    const lateral = kart.lateral - kart.vx * dt;
+    const p = track.pointAt(s, lateral);
+    kart.x = p.x;
+    kart.z = p.z;
+    loc = { s, lateral, index: Math.round(s / track.step) };
+  } else {
+    kart.x += kart.vx * dt;
+    kart.z += kart.vz * dt;
+    loc = track.locate(kart.x, kart.z, kart.trackIndex);
+  }
   kart.trackIndex = loc.index;
   let travelled = wrapDelta(loc.s - kart.s, track.length);
   kart.s = loc.s;
@@ -259,7 +271,7 @@ export function updateKart(kart, input, dt, track, speedScale = 1) {
         landed = touchDown(kart, steer);
       }
     } else if (!deck && kart.y < roadY - 1.5) kart.falling = true;
-  } else if (!deck || kart.y - ground > 0.45) {
+  } else if (!deck || (!onLoop && kart.y - ground > 0.45)) {
     // Leaving a lip or a crest keeps the vertical speed the slope gave.
     kart.airborne = true;
     kart.airTime = 0;

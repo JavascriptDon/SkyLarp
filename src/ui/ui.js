@@ -37,6 +37,7 @@ const TEMPLATE = `
     <div><small>Circuit</small><b data-ref="courseName" aria-live="polite"></b></div>
     <div><small>Distance</small><b>${LAPS} laps</b></div><div><small>Starting grid</small><b>6 racers</b></div>
     <button type="button" class="course-switch" data-ref="courseSwitch">
+      <span class="course-count" data-ref="courseCount" aria-hidden="true"></span>
       <svg class="course-outline" data-ref="courseOutline" aria-hidden="true"></svg><span aria-hidden="true">⇄</span>
     </button>
   </footer>
@@ -135,7 +136,8 @@ export function createUI(root, { track, onSelectCourse, onStart, onRestart, onRe
   // Buttons
   const click = (node, run) => node.addEventListener('click', () => { node.blur(); run(); }, { signal });
   click(el.start, onStart);
-  const otherCourse = () => track.id === 'ring' ? 'velocity' : 'ring';
+  const courses = Object.keys(COURSES);
+  const otherCourse = () => courses[(courses.indexOf(track.id) + 1) % courses.length];
   el.courseSwitch.addEventListener('click', () => onSelectCourse(otherCourse()), { signal });
   click(el.pause, onPause);
   click(el.resume, onResume);
@@ -202,6 +204,7 @@ export function createUI(root, { track, onSelectCourse, onStart, onRestart, onRe
   function setTrack(next) {
     track = next;
     text('courseName', track.name);
+    text('courseCount', `${courses.indexOf(track.id) + 1}/${courses.length}`);
     text('intro', track.intro);
     el.courseSwitch.title = `Switch to ${COURSES[otherCourse()].name}`;
     el.courseSwitch.setAttribute('aria-label', el.courseSwitch.title);

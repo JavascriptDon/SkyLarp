@@ -115,7 +115,10 @@ export function createAI() {
       const route = side ? track.lane(kart.s + look, side) : null;
       if (route) brain.offset = route.centre;
       const target = track.pointAt(kart.s + look, brain.offset);
-      const diff = wrapAngle(Math.atan2(target.x - kart.x, target.z - kart.z) - kart.heading);
+      const approachingLoop = track.loop && kart.s + look > track.loop.from && kart.s < track.loop.to;
+      const desired = approachingLoop ? Math.atan2(kart.lateral - brain.offset, look)
+        : Math.atan2(target.x - kart.x, target.z - kart.z);
+      const diff = wrapAngle(desired - kart.heading);
       // Total heading change ahead, so a left-right bend does not cancel itself out.
       const h = (d) => track.frame(kart.s + d).heading;
       const bend = Math.abs(wrapAngle(h(16) - h(4))) + Math.abs(wrapAngle(h(30) - h(16)));

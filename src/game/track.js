@@ -12,14 +12,31 @@ const CONTROL = [
   [239, 19, -185], [227, 22, -158], [200, 24, -146], [173, 26, -158], [161, 29, -188], [157, 30, -228],
   [132, 31, -256], [80, 30, -265], [20, 27, -265], [-40, 22, -250], [-78, 15, -205], [-86, 10, -150],
   [-86, 8, -95], [-90, 9, -45], [-122, 12, -8], [-130, 16, 50], [-102, 18, 92], [-62, 16, 96],
-  [-44, 12, 65], [-42, 8, 15], [-42, 5, -35], [-41, 2, -77], [-21, 1, -96], [-2, 0, -77], [0, 0, -40],
+  [-44, 12, 65], [-42, 8, 15], [-42, 5, -35],
 ];
+
+// From the wave road back to the grid. The grid approach stays straight on every course.
+const FINISHES = {
+  ring: { name: 'BASALT HOOK', colour: '#a56841', points: [
+    [-43, 4, -62], [-35, 3, -91], [-8, 3, -109], [20, 4, -124], [44, 4, -106],
+    [42, 3, -81], [17, 2, -62], [2, 0, -42], [0, 0, -26],
+  ] },
+  velocity: { name: 'ION RUNWAY', colour: '#337a8a', points: [
+    [-49, 4, -95], [-47, 5, -139], [-34, 7, -165], [-12, 7, -166],
+    [0, 4, -140], [0, 1, -107], [0, 0, -55],
+  ] },
+  loop: { name: 'ECLIPSE CROSSING', colour: '#725780', points: [
+    [-42, 8, -62], [-34, 17, -95], [0, 28, -120], [33, 26, -139], [50, 19, -163],
+    [39, 12, -187], [12, 7, -190], [0, 3, -166], [0, 0, -120], [0, 0, -55],
+  ] },
+};
 
 const SAMPLES = 1100;
 
 export const COURSES = {
   ring: { name: 'Kepler Ring', intro: 'Take the express line through the belt or run the cargo lane for a power-up.' },
   velocity: { name: 'Kepler Velocity', intro: 'Build speed on the 250-metre opening straight. Carry it through the long banked turns.' },
+  loop: { name: 'Kepler Loop', intro: 'Go wheel-to-wheel through a 48-metre vertical loop, then pick your line through the belt.' },
 };
 
 /** What one side of a fork can offer. half is half the road width; lift raises or dips it. */
@@ -43,6 +60,7 @@ export function jumpRange(speed, drop = 0) {
 
 export function createTrack(id = 'ring') {
   const velocity = id === 'velocity';
+  const looped = id === 'loop';
   // Expand the spiral around the mass driver and scallop the outer asteroid belt.
   // Landmarks use the same map so the gates, warnings and bridges follow the road.
   const orbit = (x, y, z) => {
@@ -52,12 +70,26 @@ export function createTrack(id = 'ring') {
       return new Vector3(x * 1.58 - outer * 65, y * 0.88,
         z + straight - Math.max(0, -z - 135) * 0.55);
     }
+    if (looped && x >= 0 && x <= 10 && z > 0) {
+      x += 28 * smoothstep((z - 30) / 40) * (1 - smoothstep((z - 120) / 90));
+    }
     const belt = smoothstep((-x - 35) / 60);
     const planet = smoothstep((x - 155) / 60) * smoothstep((-z - 100) / 50);
     return new Vector3(x + planet * 35 - belt * (27 + 20 * Math.sin(z / 46)),
       y * (1 + planet * 0.55 + belt * 0.45), z + planet * 13);
   };
-  const curve = new CatmullRomCurve3(CONTROL.map((p) => orbit(...p)), true, 'centripetal');
+  const finish = FINISHES[id];
+  const points = [...CONTROL, ...finish.points].map((p) => orbit(...p));
+  const segments = 40;
+  if (looped) {
+    // Separate the mouths by more than a road width so their rails clear each other.
+    const ring = Array.from({ length: segments + 1 }, (_, i) => {
+      const u = i / segments, angle = 2 * Math.PI * u;
+      return new Vector3(28 * smoothstep(u), 24 * (1 - Math.cos(angle)), 50 + 24 * Math.sin(angle));
+    });
+    points.splice(1, 1, new Vector3(0, 0, 32), ...ring, new Vector3(28, 0, 70), new Vector3(28, 1, 88));
+  }
+  const curve = new CatmullRomCurve3(points, true, 'centripetal');
   curve.arcLengthDivisions = 6000;
   const length = curve.getLength();
   const step = length / SAMPLES;
@@ -67,15 +99,19 @@ export function createTrack(id = 'ring') {
     const u = i / SAMPLES;
     const p = curve.getPointAt(u);
     const t = curve.getTangentAt(u);
+    const control = looped ? curve.getUtoTmapping(u) * points.length : -1;
+    const onLoop = control >= 2 && control <= 2 + segments;
+    const pitch = onLoop ? Math.atan2(t.y, t.z) : 0;
     const flat = Math.hypot(t.x, t.z);
-    const tx = t.x / flat;
-    const tz = t.z / flat;
+    const tx = onLoop ? 0 : t.x / flat;
+    const tz = onLoop ? 1 : t.z / flat;
     samples.push({
       s: i * step, x: p.x, y: p.y, z: p.z,
       tx, tz,
       rx: -tz, rz: tx, // unit vector to the driver's right
       heading: Math.atan2(tx, tz),
-      slope: t.y / flat,
+      slope: onLoop ? t.y : t.y / flat,
+      upY: Math.cos(pitch), upZ: -Math.sin(pitch),
     });
   }
 
@@ -108,18 +144,19 @@ export function createTrack(id = 'ring') {
   const bridge = zone(mark(125, -258), mark(5, -265)); // wobbly, no rails
   const collapse = zone(mark(-43, 45), mark(-42, 5));
   const wave = zone(mark(-42, -5), mark(-41, -52)); // bouncing road
+  if (velocity) banks.push({ from: mark(-49, -95), to: mark(0, -140), tilt: -0.28 });
   const ice = zone(lip + gapLength + 25, mark(162, -185, 7));
   const surfaces = [{ type: 'ice', start: ice.from, end: ice.to }];
   const open = [bridge];
 
   const checkpoints = Array.from({ length: CHECKPOINTS }, (_, i) => (i * length) / CHECKPOINTS);
-  const itemRows = [mark(0, 55), mark(100, 268), mark(227, -158), mark(-86, -120), mark(-102, 92)];
+  const itemRows = [mark(0, looped ? 84 : 55), mark(100, 268), mark(227, -158), mark(-86, -120), mark(-102, 92)];
 
   const inside = (s, z) => { const d = mod(s, length); return d > z.from && d < z.to; };
 
   // Places where the road can split in two. Which are open is re-rolled every race.
   const snap = (s) => Math.round(s / step) * step;
-  const firstFork = velocity ? [[0, 122], [3, 215]] : [[0, 40], [0, 153]];
+  const firstFork = velocity || looped ? [[0, 122], [3, 215]] : [[0, 40], [0, 153]];
   const forks = [firstFork, [[160, -65], [161, -168]], [[-84, -165], [-86, -70]]]
     .map(([a, b]) => ({ from: snap(mark(...a)), to: snap(mark(...b)), open: false, lanes: { '-1': 'loot', 1: 'turbo' } }));
   const forkAt = (s) => forks.find((f) => f.open && inside(s, f));
@@ -154,6 +191,8 @@ export function createTrack(id = 'ring') {
 
   const track = {
     id, ...COURSES[id],
+    finishSector: { name: finish.name, colour: finish.colour, from: wave.to },
+    loop: looped ? zone(mark(0, 32, 0), mark(0, 70, 0)) : null,
     length, step, samples, forks, forkBoxes: [], jump, banks, bridge, collapse, wave, surfaces, checkpoints, itemRows,
     halfWidth: ROAD_HALF_WIDTH, wallOffset: WALL_OFFSET,
     /** Race clock in seconds. Drives everything that moves. */
@@ -233,6 +272,8 @@ export function createTrack(id = 'ring') {
       tx: tx / n, tz: tz / n, rx: -tz / n, rz: tx / n,
       heading: Math.atan2(tx, tz),
       slope: a.slope + (b.slope - a.slope) * k,
+      upY: a.upY + (b.upY - a.upY) * k,
+      upZ: a.upZ + (b.upZ - a.upZ) * k,
     };
   }
 
@@ -302,7 +343,8 @@ export function createTrack(id = 'ring') {
       { s: mark(161, 175), lateral: 3 * flip() },
       { s: mark(161, -188, 29), lateral: 0, sway: 3.5, period: 4, phase: random() * 4 },
       { s: mark(-86, -185), lateral: 3 * flip() },
-      { s: mark(-3, -70), lateral: 0 },
+      ...(velocity ? [{ s: mark(0, -130), lateral: 0 }, { s: mark(0, -72), lateral: 0 }]
+        : [{ s: mark(0, -55, 0), lateral: 0 }]),
     ].filter((p) => !forked(p.s, p.s + 8)).map((p) => ({ length: 8, halfWidth: 2.4, sway: 0, period: 1, phase: 0, ...p }));
 
     // Surprise ramps cover half the road and are not always up.
@@ -346,7 +388,7 @@ export function createTrack(id = 'ring') {
     // One accelerator per sector. Each reroll moves both its gate and its approach.
     track.hoops = [[mark(50, 262), mark(130, 253)], [mark(170, -210), mark(225, -205)], [mark(-131, 50), mark(-105, 92)]]
       .map(([from, to]) => ({ s: from + (to - from) * layout(), lateral: layout() < 0.5 ? -3.5 : 3.5 }));
-    track.cannon = { s: velocity ? mark(12, 235) : mark(0, 165), to: mark(145, 246), lateral: 4.6 * flip(), radius: 2, phase: random() * 10, period: 10, open: 6 };
+    track.cannon = { s: velocity || looped ? mark(12, 235) : mark(0, 165), to: mark(145, 246), lateral: 4.6 * flip(), radius: 2, phase: random() * 10, period: 10, open: 6 };
   }
 
   const padLateral = (p, time = track.time) => p.lateral + (p.sway ? p.sway * Math.sin(((time + p.phase) / p.period) * Math.PI * 2) : 0);

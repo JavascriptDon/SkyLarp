@@ -44,7 +44,8 @@ export function createCameraRig(track) {
     intro = Math.min(1, intro + dt / 2.3);
 
     heading += angleDelta(heading, kart.heading) * (1 - Math.exp(-(kart.drifting ? 4.2 : 6.5) * dt));
-    const deckY = track.frame(kart.s).y + track.liftAt(kart.s, kart.lateral);
+    const road = track.frame(kart.s);
+    const deckY = road.y + track.liftAt(kart.s, kart.lateral);
     // Watch a falling kart from the edge instead of diving after it.
     height = damp(height, Math.max(kart.y, deckY - 1), kart.airborne ? 6 : 12, dt);
     const fast = kart.boosting || kart.turbo > 0;
@@ -75,6 +76,16 @@ export function createCameraRig(track) {
     camera.position.set(x + Math.sin(t * 53) * rumble * 0.5, y + Math.sin(t * 61) * rumble * 0.5, z);
     const ahead = lerp(0, 5.5, e);
     look.set(kart.x + Math.sin(heading) * ahead, lerp(height, kart.y, 0.7) + lerp(0.9, 1.35, e), kart.z + Math.cos(heading) * ahead);
+    if (track.loop && track.inside(kart.s, track.loop)) {
+      const back = z - kart.z;
+      const lift = lerp(1.5, 3.15, e);
+      const forward = Math.cos(heading) * ahead;
+      camera.up.set(0, road.upY, road.upZ).normalize();
+      camera.position.set(x, kart.y + lift * road.upY - back * road.upZ, kart.z + lift * road.upZ + back * road.upY);
+      look.y = kart.y + 1.35 * road.upY - forward * road.upZ;
+      look.z = kart.z + 1.35 * road.upZ + forward * road.upY;
+      height = kart.y;
+    } else camera.up.set(0, 1, 0);
     camera.lookAt(look);
   }
 
@@ -95,6 +106,7 @@ export function createCameraRig(track) {
     camera,
     update(game, kart, dt, size) {
       if (game.state === 'menu') {
+        camera.up.set(0, 1, 0);
         const phase = Math.sin(clock.value * 0.12) * 0.065;
         const openingStraight = track.id === 'velocity';
         const yaw = kart.heading + (openingStraight ? 2.8 : 0.75) + phase;
@@ -102,6 +114,10 @@ export function createCameraRig(track) {
         const radius = openingStraight ? 9 : wide ? 5.75 : 7.3;
         camera.position.set(kart.x + Math.sin(yaw) * radius, kart.y + (openingStraight ? 3.1 : 1.22), kart.z + Math.cos(yaw) * radius);
         look.set(kart.x, kart.y + (wide ? 1.25 : 1.65), kart.z);
+        if (track.loop) {
+          camera.position.set(99, 28, -24);
+          look.set(14, 20, 49);
+        }
         camera.lookAt(look);
         fov = wide ? 45 : 59;
         camera.setViewOffset(size.w, size.h, wide ? -size.w * 0.21 : 0, wide ? 0 : size.h * 0.14, size.w, size.h);

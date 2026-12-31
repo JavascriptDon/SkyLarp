@@ -15,7 +15,8 @@ function sweep(track, from, count, profile, { color, uv, hard = false } = {}) {
     const p = track.samples[i];
     const bank = track.bankAt(p.s);
     const edge = (l) => Math.max(-track.wallOffset, Math.min(track.wallOffset, l));
-    rows.push({ i, s: (from + k) * track.step, pts: profile(i).map(([l, h]) => [p.x + p.rx * l, p.y + h + bank * edge(l), p.z + p.rz * l, l, h]) });
+    rows.push({ i, s: (from + k) * track.step, pts: profile(i).map(([l, h]) =>
+      [p.x + p.rx * l, p.y + h * p.upY + bank * edge(l), p.z + p.rz * l + h * p.upZ, l, h]) });
   }
   const pos = [];
   const col = [];
@@ -300,7 +301,10 @@ export function createCircuit(track) {
   const dust = new THREE.MeshStandardMaterial({ color: '#444a4c', roughness: 0.69, metalness: 0.45, side: THREE.DoubleSide });
 
   const roadProfile = () => [[-W, 0], [-W / 2, 0], [0, 0], [W / 2, 0], [W, 0]];
-  const neon = (lift, offset = 0) => ({ hard: true, color: (c, v) => edgeColor(c, v.s + offset, lift) });
+  const neon = (lift, offset = 0) => ({ hard: true, color: (c, v) => {
+    if (lift >= 0.4 && track.loop && track.inside(v.s, track.loop)) c.set(Math.floor(v.s / 4) % 2 ? '#bd3329' : '#f4ecd9');
+    else edgeColor(c, v.s + offset, lift);
+  } });
   /** Ordinary road with its shoulders and rails, over the samples that pass the test. */
   function paved(test, parent) {
     const put_ = (geometry, material) => {
@@ -332,11 +336,12 @@ export function createCircuit(track) {
   for (let s = 0; s < track.length; s += 8) {
     if (!fixed(s)) continue;
     const f = track.frame(s);
-    crossmembers.push({ x: f.x, y: f.y - 1.35, z: f.z, ry: f.heading, rz: -track.bankAt(s), sx: B * 2, sy: 0.63, sz: 0.52 });
+    const rx = Math.atan2(f.upZ, f.upY);
+    crossmembers.push({ x: f.x, y: f.y - 1.35 * f.upY, z: f.z - 1.35 * f.upZ, rx, ry: f.heading, rz: -track.bankAt(s), sx: B * 2, sy: 0.63, sz: 0.52 });
     for (const side of [-1, 1]) {
       const p = track.pointAt(s, side * B);
-      uprights.push({ x: p.x, y: p.y - 0.05, z: p.z, ry: f.heading, sx: 0.38, sy: 2.5, sz: 0.34 });
-      reflectors.push({ x: p.x, y: p.y + 1.14, z: p.z, ry: f.heading, sx: 0.17, sy: 0.075, sz: 0.55 });
+      uprights.push({ x: p.x, y: p.y - 0.05 * f.upY, z: p.z - 0.05 * f.upZ, rx, ry: f.heading, sx: 0.38, sy: 2.5, sz: 0.34 });
+      reflectors.push({ x: p.x, y: p.y + 1.14 * f.upY, z: p.z + 1.14 * f.upZ, rx, ry: f.heading, sx: 0.17, sy: 0.075, sz: 0.55 });
     }
   }
   const billet = new THREE.BoxGeometry();
@@ -414,6 +419,30 @@ export function createCircuit(track) {
   arch(jump.lip - 30, 'MEGA JUMP - BOOST NOW', '#856642');
   arch(bridge.from - 14, 'ZERO-G CAUSEWAY', '#48545c');
   arch(collapse.from - 14, 'ROAD COLLAPSES', '#856642');
+  arch(track.finishSector.from + 3, track.finishSector.name, track.finishSector.colour);
+  if (track.id === 'velocity') {
+    const lights = [];
+    for (let s = track.mark(0, -140); s < track.length - 24; s += 9) {
+      for (const side of [-1, 1]) {
+        const p = track.pointAt(s, side * (B - 0.5));
+        lights.push({ ...p, y: p.y + 0.12, ry: p.heading, sx: 0.55, sy: 0.18, sz: 3.5 });
+      }
+    }
+    group.add(instances(billet, new THREE.MeshBasicMaterial({ color: '#82efff' }), lights));
+  }
+  if (track.id === 'loop') {
+    const girders = [];
+    const start = track.mark(-34, -95, 17), end = track.mark(33, -139, 26);
+    for (const side of [-1, 1]) {
+      for (let s = start; s < end; s += 10) {
+        const a = track.pointAt(s, side * B), b = track.pointAt(Math.min(s + 10, end), side * B);
+        const foot = [a.x, a.y - 4.5, a.z];
+        girders.push(limb(foot, [b.x, b.y - 4.5, b.z], 0.25), limb(foot, [a.x, a.y, a.z], 0.22),
+          limb(foot, [b.x, b.y, b.z], 0.22));
+      }
+    }
+    add(merge(girders), new THREE.MeshStandardMaterial({ color: '#bd91d2', metalness: 0.5, roughness: 0.4 }), true);
+  }
   const fuelRing = add(new THREE.TorusGeometry(5.5, 0.35, 10, 40), new THREE.MeshBasicMaterial({ color: '#c7d8df', toneMapped: false }));
   const fuelFrame = track.frame(jump.fuel);
   fuelRing.position.set(fuelFrame.x, fuelFrame.y + 1.5, fuelFrame.z);

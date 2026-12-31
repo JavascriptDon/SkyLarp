@@ -208,6 +208,7 @@ function buildModel(kart) {
 }
 
 function createPose(track) {
+  const loopAxis = new THREE.Vector3(1, 0, 0);
   return function pose(m, k, dt, moving) {
     const speed = moving ? k.speed : 0;
     const level = track.frame(k.s);
@@ -215,7 +216,8 @@ function createPose(track) {
     const lateral = k.lateral ?? 0;
     const onRamp = (track.rampHeight(k.s + 0.4, lateral) - track.rampHeight(k.s - 0.4, lateral)) / 0.8;
     const slope = k.airborne ? Math.max(-0.35, Math.min(0.35, (k.vy ?? 0) * 0.025)) : (level.slope + (Math.abs(onRamp) < 0.3 ? onRamp : 0)) * facing;
-    m.pitch = damp(m.pitch, -Math.atan(slope), 11, dt);
+    const onLoop = track.loop && track.inside(k.s, track.loop);
+    m.pitch = onLoop ? 0 : damp(m.pitch, -Math.atan(slope), 11, dt);
     m.driftYaw = damp(m.driftYaw, k.drifting ? -k.driftDir * 0.36 : 0, 8, dt);
     if (k.spin > 0) m.spinAngle += dt * 13;
     else m.spinAngle = damp(angleDelta(0, m.spinAngle), 0, 9, dt);
@@ -223,6 +225,7 @@ function createPose(track) {
     m.root.position.set(k.x, k.y, k.z);
     const bankRoll = -Math.atan(track.bankAt(k.s)) * facing;
     m.root.rotation.set(m.pitch, k.heading + m.driftYaw + m.spinAngle, bankRoll);
+    if (onLoop) m.root.rotateOnWorldAxis(loopAxis, Math.atan2(level.upZ, level.upY));
 
     const fast = k.boosting || k.turbo > 0;
     const pace = Math.min(1, Math.abs(speed) / 54);
@@ -259,6 +262,10 @@ function createPose(track) {
     const lift = Math.max(0, k.y - ground);
     m.floor.position.set(k.x, ground + 0.045, k.z);
     m.floor.rotation.set(lift > 0.05 ? -Math.atan(level.slope * facing) : m.pitch, m.root.rotation.y, bankRoll);
+    if (onLoop) {
+      m.floor.position.set(k.x, ground + 0.045 * level.upY, k.z + 0.045 * level.upZ);
+      m.floor.quaternion.copy(m.root.quaternion);
+    }
     m.floor.scale.setScalar(1 / (1 + lift * 0.25));
     m.floor.visible = !k.falling && !k.flight && track.hasDeck(k.s, lateral);
   };

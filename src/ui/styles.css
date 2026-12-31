@@ -463,6 +463,7 @@ kbd { color: #eaf5ff; background: #18283a; border: 1px solid #607489; border-bot
 .race-strip b { font-size: 17px; font-weight: 700; }
 .course-switch { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 2px 12px; cursor: pointer; border: 1px solid #787e7d77; border-radius: 4px; background: #171c20; color: #ddba88; font-size: 21px; touch-action: manipulation; }
 .course-switch:hover, .course-switch:focus-visible { border-color: #ddba88; }
+.course-count { font-size: 12px; font-weight: 700; }
 .course-outline { width: 62px; height: 38px; fill: none; stroke: #cdc7bc; stroke-width: 8; transform: rotate(62deg); }
 .pilot-guide { width: min(450px, 92vw); max-height: 85dvh; overflow: auto; padding: 25px; border: 1px solid #a4c6bd; border-top: 5px solid #ffb578; border-radius: 8px; background: #1b2226; color: var(--cream); }
 .pilot-guide::backdrop { background: #04141cba; backdrop-filter: blur(5px); }

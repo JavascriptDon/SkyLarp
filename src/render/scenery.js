@@ -129,6 +129,17 @@ export function createScenery(track) {
   group.add(...gates);
   const rock = asteroid();
   const basalt = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.06 });
+  if (track.id === 'ring') {
+    const spires = [];
+    for (const [x, z] of [[-35, -91], [20, -124], [44, -106]]) {
+      const corner = track.mark(x, z);
+      for (const [offset, width, height] of [[-4, 3, 7], [2, 4, 12], [8, 2, 6]]) {
+        const p = track.pointAt(corner + offset, -track.wallOffset - width - 6);
+        spires.push({ ...p, y: p.y - 2, sx: width, sy: height, sz: width, ry: offset });
+      }
+    }
+    group.add(instances(rock, basalt, spires, { cast: true, receive: true }));
+  }
   const moon = new THREE.Mesh(rock, basalt);
   moon.position.set(-108, 138, 717);
   moon.scale.set(62, 59, 67);

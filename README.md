@@ -1,22 +1,26 @@
 # SKYLARP
 
-A browser-based 3D kart racer built with vanilla JavaScript and Three.js. Select the footer map to switch between Kepler Ring and Kepler Velocity, then race five opponents over three laps. Velocity opens with a 250-metre straight and wider banked turns. Each circuit keeps its own record and ghost.
+A browser-based 3D kart racer built with vanilla JavaScript and Three.js. Use the footer circuit switcher to choose Kepler Ring, Kepler Velocity, or Kepler Loop, then race five opponents over three laps. Velocity opens with a 250-metre straight and wider banked turns, while Loop adds a 48-metre vertical loop. Each circuit keeps its own record and personal ghost.
 
 ## Features
 
-- Two orbital circuits with banked turns, jumps, ice, and collapsing road sections
+- Three orbital circuits: Kepler Ring, Kepler Velocity, and Kepler Loop
+- Banked turns, jumps, ice, moving hazards, wobbly and collapsing road sections, and a vertical loop
 - Drifting, chargeable mini-turbos, fuel boosts, ramps, and clean-landing bonuses
 - Four race items: **boost**, **rocket**, **shield**, and **slick trap**
 - Five opponents with lightweight AI
+- A launch piston that can send racers over the causeway; the golden mushroom leap is selected per lap
+- A timed cannon shortcut and accelerator gates that provide a one-time turbo and boost-fuel refill
 - Three route forks that offer different tradeoffs:
   - **Express Line** — a raised, fast route
   - **Cargo Lane** — a railed route with extra item opportunities
   - **Transfer Lane** — a lower, springy route
-- Seeded fork spans and elevations, hazard patterns, and three accelerator gates per race. Driving through a gate gives a turbo and refills a quarter of the boost tank.
-- Lap times, best times, race positions, race results, and a saved personal ghost
+- Seeded fork spans and elevations, hazard patterns, accelerator positions, and cannon timing for every race
+- Lap times, best times, race positions, race results, and a saved personal ghost for each circuit
 - Procedurally synthesized music and sound effects
+- Race events, countdown cues, drift charge feedback, and sound-effect mute controls
 - Keyboard and touch controls
-- Responsive HUD, minimap, pause menu, and race-state screens
+- Responsive HUD, course switcher, minimap, pause menu, race results, and the launch-piston and route notifications
 
 ## Controls
 
@@ -68,7 +72,7 @@ npm run serve
 npm test
 ```
 
-The Node test suite covers driving physics, laps and race state, AI, ghost data, audio, and items.
+The Node test suite covers driving physics, laps and race state, AI, ghost data, audio, items, seeded layouts, accelerator gates, cannon shortcuts, and launch-piston/leap behavior.
 
 ## Project structure
 
