@@ -22,10 +22,6 @@ export function createWorld(track, renderer = null) {
   return { scene, sky, circuit, scenery, hazards, karts, ghost, effects, items };
 }
 
-// Menu line-up: the player's kart leads an arrowhead just behind the start line.
-const SHOWCASE = [[-9, 0.2], [-12.6, -3.1], [-12.9, 3.3], [-16.4, -5], [-16.8, 5.2], [-17, 0.4]];
-const CUTS = [16, 12, 12];
-
 export function createCameraRig(track) {
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 2600);
   const look = new THREE.Vector3();
@@ -35,42 +31,10 @@ export function createCameraRig(track) {
   let distance = 7.4;
   let intro = 1;
   let orbit = 0;
-  let menuTime = 0;
   let shake = 0;
   let air = 0;
   let soar = 0;			   
   let last = { x: 0, z: 0, state: '' };
-
-  function menu(dt, size) {
-    menuTime += dt;
-    let t = menuTime % CUTS.reduce((a, b) => a + b);
-    let shot = 0;
-    while (t > CUTS[shot]) t -= CUTS[shot++];
-    const k = t / CUTS[shot];
-    const portrait = size.w < size.h;
-    if (shot === 0) {
-      // Low three-quarter view of the grid with the lake and snowy peaks behind.
-      const p = track.pointAt(SHOWCASE[0][0], SHOWCASE[0][1]);
-      const a = p.heading + lerp(0.62, 0.3, k);
-      const r = portrait ? 8.6 : lerp(5.7, 6.4, k);
-      camera.position.set(p.x + Math.sin(a) * r, p.y + lerp(1.25, 1.75, k), p.z + Math.cos(a) * r);
-      look.set(p.x, p.y + (portrait ? 0.9 : 1.15), p.z);
-      fov = portrait ? 62 : 50;
-    } else if (shot === 1) {
-      const s = lerp(250, 420, k);
-      const a = track.pointAt(s, -5);
-      const b = track.pointAt(s + 48, 0);
-      camera.position.set(a.x, a.y + 15, a.z);
-      look.set(b.x, b.y + 5, b.z);
-      fov = portrait ? 72 : 58;
-    } else {
-      const a = lerp(2.5, 3.4, k);
-      camera.position.set(20 + Math.sin(a) * 340, 170, 10 + Math.cos(a) * 340);
-      look.set(20, 10, 10);
-      fov = portrait ? 74 : 54;
-    }
-    camera.lookAt(look);
-  }
 
   function chase(kart, game, dt, size) {
     const teleported = Math.hypot(kart.x - last.x, kart.z - last.z) > 12;
@@ -84,10 +48,10 @@ export function createCameraRig(track) {
     // Watch a falling kart from the edge instead of diving after it.
     height = damp(height, Math.max(kart.y, deckY - 1), kart.airborne ? 6 : 12, dt);
     const fast = kart.boosting || kart.turbo > 0;
-    const pace = clamp(kart.speed / 32, 0, 1.6);
+    const pace = clamp(kart.speed / 54, 0, 1.6);
     // Long flights swing the camera out to the side for the drama shot.
     air = damp(air, kart.flight || (kart.airborne && kart.airTime > 0.18) ? 1 : 0, 4, dt);
-    distance = damp(distance, 6.7 + pace * 0.75 + (fast ? 0.9 : 0), 4, dt);
+    distance = damp(distance, 7.1 + pace * 1.05 + (fast ? 1.1 : 0), 4, dt);
     // The golden leap pulls further back, to show the bridge passing underneath.
     soar = damp(soar, kart.flight?.golden ? 1 : 0, 4, dt);									  
     const portrait = clamp(1.25 - size.w / size.h, 0, 0.8);
@@ -131,11 +95,16 @@ export function createCameraRig(track) {
     camera,
     update(game, kart, dt, size) {
       if (game.state === 'menu') {
-        if (last.state !== 'menu') menuTime = 0;
-        menu(dt, size);
-        // Slide the picture right of the menu column on wide screens.
-        if (size.w > size.h && size.w > 860) camera.setViewOffset(size.w, size.h, -size.w * 0.2, 0, size.w, size.h);
-        else camera.setViewOffset(size.w, size.h, 0, size.w < size.h ? size.h * 0.02 : 0, size.w, size.h);
+        const phase = Math.sin(clock.value * 0.12) * 0.065;
+        const openingStraight = track.id === 'velocity';
+        const yaw = kart.heading + (openingStraight ? 2.8 : 0.75) + phase;
+        const wide = size.w > size.h;
+        const radius = openingStraight ? 9 : wide ? 5.75 : 7.3;
+        camera.position.set(kart.x + Math.sin(yaw) * radius, kart.y + (openingStraight ? 3.1 : 1.22), kart.z + Math.cos(yaw) * radius);
+        look.set(kart.x, kart.y + (wide ? 1.25 : 1.65), kart.z);
+        camera.lookAt(look);
+        fov = wide ? 45 : 59;
+        camera.setViewOffset(size.w, size.h, wide ? -size.w * 0.21 : 0, wide ? 0 : size.h * 0.14, size.w, size.h);
       } else {
         if (camera.view?.enabled) camera.clearViewOffset();
         if (game.state === 'finished') celebrate(kart, dt, size);
@@ -157,16 +126,18 @@ export function createView(canvas, track) {
     note.className = 'webgl-missing';
     note.setAttribute('role', 'alert');
     note.textContent = 'The 3D view could not start. Turn on hardware acceleration in your browser settings, then reload this page.';
+    document.querySelector('.webgl-missing')?.remove();
     document.body.append(note);
-    return { update() {}, resize() {}, dispose() { note.remove(); } };
+    return null;
   }
-  renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 0.98;
+  document.querySelector('.webgl-missing')?.remove();
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-  const world = createWorld(track, renderer);
-  const rig = createCameraRig(track);
+  let world = createWorld(track, renderer);
+  let rig = createCameraRig(track);
   const size = { w: 1, h: 1 };
   const focus = new THREE.Vector3();
   const maxRatio = Math.min(window.devicePixelRatio || 1, 1.75);
@@ -195,21 +166,34 @@ export function createView(canvas, track) {
     if (average > 1 / 42 && ratio > 0.75) { ratio = Math.max(0.75, ratio * 0.82); resize(); }
   }
 
+  function disposeWorld() {
+    world.scene.traverse((o) => {
+      o.geometry?.dispose();
+      for (const m of [o.material].flat()) {
+        if (!m) continue;
+        for (const texture of new Set([m.map, m.bumpMap, m.roughnessMap])) texture?.dispose();
+        m.dispose();
+      }
+      if (o.isInstancedMesh) o.dispose();
+      o.shadow?.dispose?.();
+    });
+    for (const r of world.items.resources) r.dispose();
+    world.sky.dispose();
+  }
   return {
+    setTrack(next) {
+      disposeWorld();
+      world = createWorld(next, renderer);
+      rig = createCameraRig(next);
+      rig.camera.aspect = size.w / size.h;
+      seed = null;
+      previous = '';
+    },
     update(game, dt) {
       const paused = game.state === 'paused';
       if (!paused) clock.value += dt;
-      // Keep the attract-mode hazards moving.
-      if (game.state === 'menu') track.time = clock.value;
       if (seed !== game.seed) { seed = game.seed; world.scenery.shuffle(seed % 1000); }
-      let karts = game.karts;
-      if (game.state === 'menu') {
-        karts = karts.map((k, i) => {
-          const [s, l] = SHOWCASE[i % SHOWCASE.length];
-          const p = track.pointAt(s, l);
-          return { ...k, ...p, s: s + track.length, lateral: l, speed: 0, steer: Math.sin(clock.value * 0.7 + i * 1.8) * 0.6 };
-        });
-      }
+      const karts = game.karts;
       const player = karts[0];
       if (previous !== game.state && (game.state === 'menu' || (game.state === 'countdown' && previous !== 'paused'))) world.effects.clear();
       previous = game.state;
@@ -226,7 +210,6 @@ export function createView(canvas, track) {
 
       const { camera } = rig;
       focus.set(player.x + Math.sin(player.heading) * 22, player.y, player.z + Math.cos(player.heading) * 22);
-      if (game.state === 'menu') focus.set(player.x - 8, player.y, player.z - 6);
       world.sky.update(focus, camera);
       world.effects.setScale((size.h * ratio * 0.5) / Math.tan((camera.fov * Math.PI) / 360));
       renderer.render(world.scene, camera);
@@ -234,18 +217,7 @@ export function createView(canvas, track) {
     },
     resize,
     dispose() {
-      world.scene.traverse((o) => {
-        o.geometry?.dispose();
-        for (const m of [o.material].flat()) {
-          if (!m) continue;
-          m.map?.dispose();
-          m.dispose();
-        }
-        if (o.isInstancedMesh) o.dispose();
-        o.shadow?.dispose?.();
-      });
-      for (const r of world.items.resources) r.dispose();
-      world.sky.dispose();
+      disposeWorld();
       renderer.dispose();
     },
   };

@@ -1,119 +1,168 @@
-import * as THREE from 'three';
-import { animateVertices, instances, limb, merge, paint, put, rng } from './util.js';
+﻿import * as THREE from 'three';
+import { SUN } from './sky.js';
+import { instances, merge, paint, put, rng } from './util.js';
 
-const lambert = () => new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#2b1650' });
+const TAU = Math.PI * 2;
+const planetVertex = `
+  varying vec3 local;
+  varying vec3 world;
+  void main() {
+    local = position;
+    vec4 p = modelMatrix * vec4(position, 1.0);
+    world = p.xyz;
+    gl_Position = projectionMatrix * viewMatrix * p;
+  }`;
+const finishColor = `
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
 
-function duck() {
-  return merge([
-    paint(new THREE.SphereGeometry(2, 18, 12).scale(1, 0.75, 1.25), '#ffd91f'),
-    paint(new THREE.SphereGeometry(1.15, 16, 12).translate(0, 2, 1.3), '#ffd91f'),
-    paint(new THREE.ConeGeometry(0.55, 1.2, 10).rotateX(Math.PI / 2).translate(0, 1.85, 2.8), '#ff7a1a'),
-    ...[-0.5, 0.5].map((x) => paint(new THREE.SphereGeometry(0.2, 8, 6).translate(x, 2.4, 2.25), '#14304f')),
-    paint(new THREE.ConeGeometry(0.8, 1.6, 8).rotateX(-1).translate(0, 0.8, -2.4), '#ffd91f'),
-  ]);
+// Work in planet radii. Both surfaces use the same sun vector for the ring shadow.
+function ringedPlanet() {
+  const planet = new THREE.Group();
+  planet.position.set(-465, 125, -432);
+  planet.rotation.set(0.16, 0.17, -0.31);
+  planet.scale.setScalar(149);
+  const light = SUN.clone().applyQuaternion(planet.quaternion.clone().invert());
+  const uniforms = { sun: { value: light }, worldSun: { value: SUN } };
+  const globe = new THREE.ShaderMaterial({
+    uniforms, vertexShader: planetVertex,
+    fragmentShader: `
+      uniform mat4 modelMatrix;
+      varying vec3 local, world;
+      uniform vec3 sun, worldSun;
+      float hash(vec3 p) {
+        p = fract(p*.3183099+.1)*17.;
+        return fract(p.x*p.y*p.z*(p.x+p.y+p.z));
+      }
+      float noise(vec3 p) {
+        vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+        return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),
+                       mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+                   mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),
+                       mix(hash(i+vec3(0,1,1)),hash(i+1.),f.x),f.y),f.z);
+      }
+      void main() {
+        vec3 n=normalize(local);
+        float turbulence=noise(n*9.)*.56+noise(n*26.)*.28+noise(n*75.)*.12;
+        float lat=n.y+turbulence*.034;
+        float cloud=.5+.5*sin(lat*32.+2.9*sin(lat*11.)+turbulence*2.5);
+        float ribbons=.5+.5*sin(lat*151.+turbulence*5.);
+        vec3 pigment=mix(vec3(.245,.185,.145),vec3(.83,.69,.51),.67*cloud+.33*ribbons);
+        pigment+=.055*noise(n*210.);
+        float plane=-n.y/sun.y;
+        float r=length((n+sun*plane).xz);
+        float rings=step(0.,plane)*smoothstep(1.26,1.32,r)*(1.-smoothstep(2.04,2.10,r));
+        float daylight=smoothstep(-.10,.92,dot(n,sun));
+        vec3 eye=normalize(cameraPosition-world);
+        vec3 normalWorld=normalize(mat3(modelMatrix)*n);
+        float limb=pow(1.-max(0.,dot(normalWorld,eye)),4.);
+        vec3 color=pigment*(vec3(.021,.034,.056)+daylight*vec3(1.12,1.04,.93)*(1.-.65*rings));
+        color+=limb*vec3(.24,.35,.46)*smoothstep(-.25,.35,dot(normalWorld,worldSun));
+        gl_FragColor=vec4(color,1.);
+      ` + finishColor,
+  });
+  planet.add(new THREE.Mesh(new THREE.SphereGeometry(1, 112, 80), globe));
+  const rings = new THREE.ShaderMaterial({
+    uniforms, vertexShader: planetVertex, side: THREE.DoubleSide, transparent: true, depthWrite: false,
+    fragmentShader: `
+      varying vec3 local, world; uniform vec3 sun;
+      void main() {
+        float r=length(local.xz);
+        float pixel=fwidth(r);
+        float grain=.48+.19*sin(r*193.)*exp(-pixel*125.)
+                       +.14*sin(r*421.)*exp(-pixel*280.)
+                       +.1*sin(r*715.)*exp(-pixel*470.);
+        float cassini=smoothstep(.009,.024,abs(r-1.82));
+        float density=smoothstep(1.27,1.50,r)*(1.-smoothstep(1.95,2.08,r))*cassini;
+        float toSun=dot(-local,sun);
+        float dist=length(local+sun*max(0.,toSun));
+        float eclipse=mix(1.,smoothstep(.96,1.045,dist),step(0.,toSun));
+        vec3 col=mix(vec3(.25,.21,.18),vec3(.85,.73,.55),grain)*mix(.07,1.,eclipse);
+        gl_FragColor=vec4(col,density*(.4+.6*grain));
+      ` + finishColor,
+  });
+  planet.add(new THREE.Mesh(new THREE.RingGeometry(1.27, 2.08, 160).rotateX(Math.PI / 2), rings));
+  return planet;
 }
 
-function donut() {
-  const parts = [paint(new THREE.TorusGeometry(2.4, 1.1, 14, 30), '#e7a35a'), paint(new THREE.TorusGeometry(2.4, 0.95, 12, 30).translate(0, 0, 0.35), '#ff66b3')];
-  const colours = ['#4ff2ff', '#fff37a', '#ffffff', '#6dff9c'];
+function accelerator() {
+  const group = new THREE.Group(), pieces = [];
   for (let i = 0; i < 24; i++) {
-    const a = i * 2.4;
-    const r = 2.4 + Math.sin(i * 7) * 0.55;
-    parts.push(paint(put(new THREE.BoxGeometry(0.5, 0.14, 0.14), Math.cos(a) * r, Math.sin(a) * r, 1.28, 0, 0, i), colours[i % 4]));
+    const a = TAU * i / 24;
+    const x = 3.52 * Math.cos(a), y = 3.52 * Math.sin(a);
+    pieces.push(paint(put(new THREE.BoxGeometry(0.69, 0.35, 0.58), x, y, 0, 0, 0, a + Math.PI / 2),
+      i % 6 === 0 ? '#a97940' : '#657078'));
   }
-  return merge(parts);
+  for (const z of [-0.29, 0.29]) pieces.push(paint(new THREE.TorusGeometry(3.42, 0.095, 8, 96).translate(0, 0, z), '#a8acae'));
+  const shell = new THREE.Mesh(merge(pieces), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.72, roughness: 0.39 }));
+  shell.castShadow = true;
+  group.add(shell, new THREE.Mesh(new THREE.TorusGeometry(3.27, 0.037, 8, 96),
+    new THREE.MeshStandardMaterial({ color: '#c9edff', emissive: '#c9edff', emissiveIntensity: 2.8 })));
+  return group;
 }
 
-function iceCream() {
-  return merge([
-    paint(new THREE.ConeGeometry(1.6, 5, 16).rotateX(Math.PI).translate(0, -2.5, 0), '#e0a45e'),
-    paint(new THREE.SphereGeometry(1.75, 16, 12).translate(0, 0.6, 0), '#ff8fc7'),
-    paint(new THREE.SphereGeometry(1.35, 16, 12).translate(0, 2.6, 0), '#9dffd9'),
-    paint(new THREE.SphereGeometry(0.55, 12, 8).translate(0, 4.2, 0), '#ff3050'),
-  ]);
+// Facets follow a continuous displacement field so neighbouring triangles meet at their edges.
+function asteroid() {
+  const geometry = new THREE.IcosahedronGeometry(1, 3);
+  const pos = geometry.attributes.position;
+  const colors = [];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ridge = Math.sin(x * 6.7 + z * 1.3) * Math.cos(y * 5.4 - z * 2.9);
+    const grit = Math.sin(23 * x + 5 * y) * Math.cos(z * 18 - x * 3);
+    const r = 0.97 + 0.17 * ridge + 0.046 * grit;
+    pos.setXYZ(i, x*r, y*r, z*r);
+    const value = 0.37 + 0.18 * ridge + 0.08 * grit;
+    colors.push(value, value * 0.93, value * 0.89);
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
-function planet() {
-  return merge([
-    paint(new THREE.SphereGeometry(3, 24, 18), (x, y, z, c) => c.setHSL(0.55 + Math.sin(y * 2) * 0.12, 0.9, 0.6)),
-    paint(new THREE.TorusGeometry(4.6, 0.45, 6, 48).scale(1, 1, 0.18).rotateX(1.25), '#ffd25e'),
-  ]);
-}
-
-function dice() {
-  const parts = [paint(new THREE.BoxGeometry(3, 3, 3), '#ffffff')];
-  for (const [x, y] of [[-0.8, 0.8], [0, 0], [0.8, -0.8]]) parts.push(paint(new THREE.SphereGeometry(0.3, 10, 8).translate(x, y, 1.5), '#d81e5b'), paint(new THREE.SphereGeometry(0.3, 10, 8).translate(1.5, y, x), '#2b50ff'));
-  return merge(parts);
-}
-
-function teapot() {
-  return merge([
-    paint(new THREE.SphereGeometry(2.3, 20, 14).scale(1, 0.8, 1), '#4fd9ff'),
-    paint(new THREE.TorusGeometry(1.2, 0.3, 8, 20).translate(-2.4, 0, 0), '#4fd9ff'),
-    paint(limb([1.8, -0.3, 0], [3.8, 1.5, 0], 0.55, 0.25, 10), '#4fd9ff'),
-    paint(new THREE.SphereGeometry(0.55, 12, 8).translate(0, 2.1, 0), '#ffd91f'),
-  ]);
-}
-
-/** Oversized toys floating in a sea of sparkles. Their places are re-rolled each race. */
 export function createScenery(track) {
   const group = new THREE.Group();
-  const bob = 'transformed.y += sin(uTime * .8 + instanceMatrix[3].x * .07) * .5;';
-  const material = animateVertices(lambert(), bob);
-  const kinds = [duck(), donut(), iceCream(), planet(), dice(), teapot()];
-  let meshes = [];
+  group.add(ringedPlanet());
+  const hoop = accelerator();
+  const gates = track.hoops.map(() => hoop.clone());
+  group.add(...gates);
+  const rock = asteroid();
+  const basalt = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.06 });
+  const moon = new THREE.Mesh(rock, basalt);
+  moon.position.set(-108, 138, 717);
+  moon.scale.set(62, 59, 67);
+  group.add(moon);
 
-  // Keep clear of the widest the road can get where it forks.
-  const wide = track.forks.flatMap((f) => track.samples.filter((p) => p.s > f.from && p.s < f.to)
-    .flatMap((p) => [-15, 15].map((l) => ({ x: p.x + p.rx * l, y: p.y, z: p.z + p.rz * l }))));
-  const road = [...track.samples, ...wide];
-  const room = (x, y, z, r) => road.every((p) => (p.x - x) ** 2 + (p.z - z) ** 2 + ((p.y - y) * 1.3) ** 2 > (track.wallOffset + 5 + r) ** 2);
+  // A rotating mass driver marks the inside of the spiral from the opposite side of the lap.
+  const station = hoop.clone();
+  const center = track.pointAt(track.mark(200, -224), 0);
+  station.position.set(center.x - 9, center.y + 20, center.z + 30);
+  station.rotation.set(-0.35, 0.42, -0.25);
+  station.scale.setScalar(3.1);
+  group.add(station);
 
+  let beltMesh;
   function shuffle(seed) {
-    for (const m of meshes) { group.remove(m); m.dispose(); }
     const random = rng(seed * 31 + 5);
-    const lists = kinds.map(() => []);
-    let placed = 0;
-    for (let i = 0; i < 900 && placed < 130; i++) {
-      const near = track.samples[Math.floor(random() * track.samples.length)];
-      const side = random() < 0.5 ? -1 : 1;
-      const off = 22 + random() * random() * 80;
-      const x = near.x + near.rx * off * side;
-      const z = near.z + near.rz * off * side;
-      const y = near.y - 14 + random() * 32;
-      const s = 0.8 + random() * random() * 2.6;
-      if (!room(x, y, z, s * 5)) continue;
-      // Turn toys to face the road they were placed beside.
-      lists[placed % kinds.length].push({ x, y, z, s, ry: near.heading + Math.PI - side * 1.2 + (random() - 0.5) });
-      placed++;
+    const belt = [];
+    for (let i = 0; i < 195; i++) {
+      const a = random() * TAU, r = 355 + random() * 200;
+      const size = 0.9 + random() ** 3 * 10;
+      belt.push({ x: 45 + Math.cos(a) * r, y: -65 + 74 * Math.sin(a + 0.8) + random() * 48,
+        z: Math.sin(a) * r, sx: size, sy: size * (0.55 + random() * 0.5), sz: size * 1.27,
+        rx: random() * 5, rz: random() * 6, color: ['#948a7d', '#83909a', '#b2aea3'][i % 3] });
     }
-    meshes = kinds.map((g, i) => instances(g, material, lists[i]));
-    group.add(...meshes);
+    if (beltMesh) { group.remove(beltMesh); beltMesh.dispose(); }
+    beltMesh = instances(rock, basalt, belt);
+    group.add(beltMesh);
+    track.hoops.forEach((gate, i) => {
+      const p = track.pointAt(gate.s, gate.lateral);
+      gates[i].position.set(p.x, p.y + 2.65, p.z);
+      gates[i].rotation.order = 'YXZ';
+      gates[i].rotation.y = p.heading + Math.PI;
+    });
   }
   shuffle(1);
-
-  const random = rng(77);
-  const points = [];
-  const colours = [];
-  const c = new THREE.Color();
-  for (let i = 0; i < 2600; i++) {
-    const s = random() * track.length;
-    const near = random() < 0.55;
-    const l = (random() < 0.5 ? -1 : 1) * (near ? track.wallOffset + random() * 4 : track.wallOffset + random() * 60);
-    if (track.forks.some((f) => s > f.from - 4 && s < f.to + 4) && Math.abs(l) < 24) continue;
-    const p = track.pointAt(s, l);
-    points.push(p.x, p.y + (near ? random() * 2 - 1 : random() * 40 - 25), p.z);
-    c.setHSL(random(), 1, 0.7);
-    colours.push(c.r, c.g, c.b);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
-  const sparkles = new THREE.Points(geometry, new THREE.PointsMaterial({ size: 0.55, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  group.add(sparkles);
-
-  return {
-    group, shuffle,
-    update(time) { sparkles.material.size = 0.55 + Math.sin(time * 3) * 0.12; },
-  };
+  return { group, shuffle, update(t) { station.rotation.z = -0.25 + t * 0.03; } };
 }

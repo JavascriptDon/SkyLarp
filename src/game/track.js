@@ -17,11 +17,16 @@ const CONTROL = [
 
 const SAMPLES = 1100;
 
+export const COURSES = {
+  ring: { name: 'Kepler Ring', intro: 'Take the express line through the belt or run the cargo lane for a power-up.' },
+  velocity: { name: 'Kepler Velocity', intro: 'Build speed on the 250-metre opening straight. Carry it through the long banked turns.' },
+};
+
 /** What one side of a fork can offer. half is half the road width; lift raises or dips it. */
 export const ROUTES = {
-  turbo: { name: 'TURBO SKY ROAD', colour: '#ff9f1c', half: 4.4, lift: 7, rails: false },
-  loot: { name: 'PRIZE ROAD', colour: '#35f0ff', half: 5.75, lift: 0, rails: true },
-  bouncy: { name: 'BOUNCY DIP', colour: '#ff4fd8', half: 5.75, lift: -5, rails: true },
+  turbo: { name: 'EXPRESS LINE', colour: '#ba925c', half: 4.4, lift: 7, rails: false },
+  loot: { name: 'CARGO LANE', colour: '#98acb4', half: 5.75, lift: 0, rails: true },
+  bouncy: { name: 'TRANSFER LANE', colour: '#b8b5a8', half: 5.75, lift: -5, rails: true },
 };
 const SPLIT = { near: 5.75, far: 15, ease: 34 };
 const smoothstep = (t) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
@@ -36,8 +41,23 @@ export function jumpRange(speed, drop = 0) {
   return (speed * (vy + Math.sqrt(vy * vy + 2 * g * (rampHeight + drop)))) / g;
 }
 
-export function createTrack() {
-  const curve = new CatmullRomCurve3(CONTROL.map((p) => new Vector3(...p)), true, 'centripetal');
+export function createTrack(id = 'ring') {
+  const velocity = id === 'velocity';
+  // Expand the spiral around the mass driver and scallop the outer asteroid belt.
+  // Landmarks use the same map so the gates, warnings and bridges follow the road.
+  const orbit = (x, y, z) => {
+    if (velocity) {
+      const straight = 130 * smoothstep(z / 120);
+      const outer = smoothstep((-x - 40) / 85);
+      return new Vector3(x * 1.58 - outer * 65, y * 0.88,
+        z + straight - Math.max(0, -z - 135) * 0.55);
+    }
+    const belt = smoothstep((-x - 35) / 60);
+    const planet = smoothstep((x - 155) / 60) * smoothstep((-z - 100) / 50);
+    return new Vector3(x + planet * 35 - belt * (27 + 20 * Math.sin(z / 46)),
+      y * (1 + planet * 0.55 + belt * 0.45), z + planet * 13);
+  };
+  const curve = new CatmullRomCurve3(CONTROL.map((p) => orbit(...p)), true, 'centripetal');
   curve.arcLengthDivisions = 6000;
   const length = curve.getLength();
   const step = length / SAMPLES;
@@ -61,17 +81,19 @@ export function createTrack() {
 
   /** Distance along the lap of the point nearest a landmark, so features follow the layout. */
   const mark = (x, z, y) => {
+    const target = orbit(x, y ?? 0, z);
     let best = samples[0];
     let bestD = Infinity;
     for (const p of samples) {
-      const d = (p.x - x) ** 2 + (p.z - z) ** 2 + (y === undefined ? 0 : (p.y - y) ** 2);
+      const d = (p.x - target.x) ** 2 + (p.z - target.z) ** 2 + (y === undefined ? 0 : (p.y - target.y) ** 2);
       if (d < bestD) { bestD = d; best = p; }
     }
     return best.s;
   };
 
   // The mega jump. The gap is exactly what a kart at MEGA_JUMP.minSpeed can fly.
-  const lip = mark(160, 2);
+  // Leave a straight landing zone before the forks, even at full boost.
+  const lip = mark(160, 40);
   let gapLength = jumpRange(MEGA_JUMP.minSpeed);
   const heightAtS = (s) => samples[Math.floor(mod(s, length) / step) % SAMPLES].y;
   gapLength = jumpRange(MEGA_JUMP.minSpeed, heightAtS(lip) - heightAtS(lip + gapLength));
@@ -97,7 +119,8 @@ export function createTrack() {
 
   // Places where the road can split in two. Which are open is re-rolled every race.
   const snap = (s) => Math.round(s / step) * step;
-  const forks = [[[0, 40], [0, 153]], [[160, -65], [161, -168]], [[-84, -165], [-86, -70]]]
+  const firstFork = velocity ? [[0, 122], [3, 215]] : [[0, 40], [0, 153]];
+  const forks = [firstFork, [[160, -65], [161, -168]], [[-84, -165], [-86, -70]]]
     .map(([a, b]) => ({ from: snap(mark(...a)), to: snap(mark(...b)), open: false, lanes: { '-1': 'loot', 1: 'turbo' } }));
   const forkAt = (s) => forks.find((f) => f.open && inside(s, f));
 
@@ -113,10 +136,10 @@ export function createTrack() {
     const k = smoothstep(Math.min(d, span - d) / SPLIT.ease);
     return {
       fork, side, type, route, k,
-      centre: side * (SPLIT.near + (SPLIT.far - SPLIT.near) * k),
+      centre: side * (SPLIT.near + (fork.reach - SPLIT.near) * k),
       half: SPLIT.near + (route.half - SPLIT.near) * k,
       rails: route.rails || k < 0.98, // the split and the merge always have rails
-      lift: route.lift * windowed(d, 10, span - 10, 36),
+      lift: route.lift * fork.loft * windowed(d, 10, span - 10, 36),
     };
   }
   const liftAt = (s, lateral) => lane(s, lateral)?.lift ?? 0;
@@ -130,6 +153,7 @@ export function createTrack() {
   const isOpen = (s) => open.some((z) => inside(s, z));
 
   const track = {
+    id, ...COURSES[id],
     length, step, samples, forks, forkBoxes: [], jump, banks, bridge, collapse, wave, surfaces, checkpoints, itemRows,
     halfWidth: ROAD_HALF_WIDTH, wallOffset: WALL_OFFSET,
     /** Race clock in seconds. Drives everything that moves. */
@@ -257,12 +281,15 @@ export function createTrack() {
     const pick = (list) => list[Math.floor(random() * list.length)];
     const flip = () => (random() < 0.5 ? -1 : 1);
     track.variant = random() * 6.28;
+    const layout = seededRandom(seed * 1891 + 23);
 
     // At least two of the three forks open, each pairing two different routes.
     const shut = Math.floor(random() * 4);
     const types = Object.keys(ROUTES);
     forks.forEach((f, i) => {
       f.open = i !== shut;
+      f.reach = 13.5 + layout() * 4.5;
+      f.loft = 0.75 + layout() * 0.55;
       const first = pick(types);
       const second = pick(types.filter((x) => x !== first));
       f.lanes = { '-1': first, 1: second };
@@ -279,7 +306,7 @@ export function createTrack() {
     ].filter((p) => !forked(p.s, p.s + 8)).map((p) => ({ length: 8, halfWidth: 2.4, sway: 0, period: 1, phase: 0, ...p }));
 
     // Surprise ramps cover half the road and are not always up.
-    const spots = [mark(80, 267), mark(200, -224), mark(-86, -165), mark(-130, 20), mark(0, 90)];
+    const spots = [mark(80, 267), mark(200, -224), mark(-86, -165), mark(-130, 20), mark(0, velocity ? 175 : 90)];
     spots.splice(Math.floor(random() * spots.length), 1);
     track.ramps = spots.filter((s) => !forked(s, s + 8)).map((start) => ({ start, length: 8, height: 2, lateral: 3.5 * flip(), halfWidth: 3.2, period: 6 + random() * 3, phase: random() * 8 }));
 
@@ -293,7 +320,8 @@ export function createTrack() {
     add('swinger', mark(100, 268) + 18, { speed: 1.2 + random() * 0.6, radius: 1.6, reach: 7 });
     add('hammer', mark(-70, 98), { speed: flip() * (1.4 + random() * 0.6), radius: 1.1, reach: 6.5 });
     // Giant balls rolling down the climb towards the racers.
-    for (const lane of [-3.8, 3.8]) add('roller', mark(0, 70), { run: mark(0, 215) - mark(0, 70), lateral: lane, speed: 13 + random() * 5, radius: 2.2 });
+    const rollerStart = mark(0, velocity ? 135 : 70);
+    for (const lane of [-3.8, 3.8]) add('roller', rollerStart, { run: mark(0, 215) - rollerStart, lateral: lane, speed: 13 + random() * 5, radius: 2.2 });
     add('roller', mark(-86, -150) - 40, { run: 75, lateral: pick([-3, 0, 3]), speed: 9 + random() * 4, radius: 1.9 });
     // Hazards that would hang over the gap in a fork give way to what the routes hold.
     track.hazards = hazards.filter((h) => !forked(h.s, h.s + (h.run ?? 0)));
@@ -302,7 +330,7 @@ export function createTrack() {
       const span = f.to - f.from;
       for (const side of [-1, 1]) {
         const type = f.lanes[side];
-        const mid = side * SPLIT.far;
+        const mid = side * f.reach;
         if (type === 'turbo') for (const d of [34, span - 44]) track.boostPads.push({ s: f.from + d, length: 8, lateral: mid, halfWidth: 2.4, sway: 0, period: 1, phase: 0 });
         if (type === 'loot') for (const d of [span * 0.4, span * 0.6]) for (const x of [-3, 0, 3]) track.forkBoxes.push({ s: f.from + d, lateral: mid + x });
         if (type === 'bouncy') [-2.5, 2.5, -1].forEach((x, i) => track.hazards.push({ kind: 'mushroom', s: f.from + 36 + i * ((span - 72) / 2), lateral: mid + x, radius: 1.5, phase: i * 2 }));
@@ -315,7 +343,10 @@ export function createTrack() {
     if (!track.luck.includes(true)) track.luck[Math.floor(luck() * LAPS)] = true;
     track.golden = false;
     track.lucky = track.hazards.find((h) => h.lucky);
-    track.cannon = { s: mark(0, 165), to: mark(145, 246), lateral: 4.6 * flip(), radius: 2, phase: random() * 10, period: 10, open: 6 };
+    // One accelerator per sector. Each reroll moves both its gate and its approach.
+    track.hoops = [[mark(50, 262), mark(130, 253)], [mark(170, -210), mark(225, -205)], [mark(-131, 50), mark(-105, 92)]]
+      .map(([from, to]) => ({ s: from + (to - from) * layout(), lateral: layout() < 0.5 ? -3.5 : 3.5 }));
+    track.cannon = { s: velocity ? mark(12, 235) : mark(0, 165), to: mark(145, 246), lateral: 4.6 * flip(), radius: 2, phase: random() * 10, period: 10, open: 6 };
   }
 
   const padLateral = (p, time = track.time) => p.lateral + (p.sway ? p.sway * Math.sin(((time + p.phase) / p.period) * Math.PI * 2) : 0);

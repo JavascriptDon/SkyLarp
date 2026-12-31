@@ -120,7 +120,7 @@ export function createAI() {
       const h = (d) => track.frame(kart.s + d).heading;
       const bend = Math.abs(wrapAngle(h(16) - h(4))) + Math.abs(wrapAngle(h(30) - h(16)));
       const careful = (track.surfaceAt(kart.s + 20) === 'ice' ? 4 : 0) + (track.isOpen(kart.s + 25) ? 8 : 0);
-      const limit = Math.max(22, 41 - bend * 11 * brain.caution - careful);
+      const limit = Math.max(28, 57 - bend * 13 * brain.caution - careful);
       const tooFast = !jumping && kart.speed > limit;
 
       brain.stuck = Math.abs(kart.speed) < 2 && kart.spin <= 0 && !kart.falling && !kart.flight ? brain.stuck + dt : 0;

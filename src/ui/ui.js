@@ -1,7 +1,7 @@
-import { ROUTES } from '../game/track.js';
-import { ICONS, LOGO } from './icons.js';
+import { COURSES, ROUTES } from '../game/track.js';
+import { LAPS, PHYSICS } from '../game/config.js';
+import { ICONS } from './icons.js';
 
-const LAPS = 3;
 const SVG = 'http://www.w3.org/2000/svg';
 const ITEM_NAMES = { boost: 'Boost', rocket: 'Rocket', shield: 'Shield', trap: 'Slick' };
 const KEYS = [
@@ -18,20 +18,34 @@ export function formatTime(t) {
 
 const TEMPLATE = `
 <section class="menu" data-ref="menu" aria-label="Main menu">
-  <button type="button" class="round sound menu-sound" data-ref="menuSound"></button>
-  <div class="menu-column">
-    <h1>${LOGO}</h1>
-    <p class="pitch">Three laps in deep space. Keep your speed up, or fall.</p>
-    <div class="menu-actions">
-      <button type="button" class="button primary big" data-ref="start">${ICONS.play}<span>Start race</span></button>
-      <button type="button" class="button plain controls-toggle" data-ref="toggle" aria-expanded="false" aria-controls="controls">Controls</button>
-    </div>
-    <div class="controls" id="controls" data-ref="controls">
-      <h2>Controls</h2>
-      <dl>${KEYS.map(([keys, label]) => `<div><dt>${keys.map((k) => `<kbd>${k}</kbd>`).join('')}</dt><dd>${label}</dd></div>`).join('')}</dl>
-      <p>Downhills, drifts and clean landings build speed. Grab the boost fuel and hold Shift to clear the broken road. On a touch screen, driving buttons appear when the race begins.</p>
+  <div class="poster">
+    <header class="poster-head">
+      <span class="club"><i class="planet-mark" aria-hidden="true"></i>SKYLARP Motorsport</span>
+      <button type="button" class="round sound" data-ref="menuSound"></button>
+    </header>
+    <div class="poster-copy">
+      <div class="series"><i aria-hidden="true"></i> Orbital Grand Prix</div>
+      <h1>SKYLARP</h1>
+      <p class="race-intro" data-ref="intro"></p>
+      <div class="launch-actions">
+        <button type="button" class="launch" data-ref="start">Start race <span aria-hidden="true">→</span></button>
+        <button type="button" class="guide-button" data-ref="toggle" aria-haspopup="dialog" aria-controls="controls">Controls</button>
+      </div>
     </div>
   </div>
+  <footer class="race-strip">
+    <div><small>Circuit</small><b data-ref="courseName" aria-live="polite"></b></div>
+    <div><small>Distance</small><b>${LAPS} laps</b></div><div><small>Starting grid</small><b>6 racers</b></div>
+    <button type="button" class="course-switch" data-ref="courseSwitch">
+      <svg class="course-outline" data-ref="courseOutline" aria-hidden="true"></svg><span aria-hidden="true">⇄</span>
+    </button>
+  </footer>
+  <dialog class="pilot-guide" id="controls" data-ref="controls" aria-labelledby="guide-title">
+    <header><h2 id="guide-title">Controls</h2><button type="button" class="guide-close" data-ref="closeGuide" aria-label="Close controls">×</button></header>
+    <dl>${KEYS.map(([keys, label]) => `<div><dt>${keys.map((k) => `<kbd>${k}</kbd>`).join('')}</dt><dd>${label}</dd></div>`).join('')}</dl>
+    <p>Release a charged drift for a mini-turbo. Hold boost after the fuel gate to clear the broken road. An active launch piston can send you over the causeway.</p>
+    <p>On touchscreens, use the steering and pedal buttons on the race display.</p>
+  </dialog>
 </section>
 
 <section class="hud" data-ref="hud" aria-label="Race display">
@@ -86,8 +100,7 @@ const TEMPLATE = `
 
 <section class="overlay pause" data-ref="paused" role="dialog" aria-modal="true" aria-labelledby="pause-title">
   <div class="card">
-    <h2 id="pause-title">Pit stop</h2>
-    <p>The race is holding right where you left it.</p>
+    <h2 id="pause-title">Race paused</h2>
     <button type="button" class="button primary" data-ref="resume">Resume</button>
     <button type="button" class="button plain" data-ref="restart">Restart race</button>
     <button type="button" class="button plain" data-ref="pauseMenu">Main menu</button>
@@ -105,7 +118,7 @@ const TEMPLATE = `
   </div>
 </section>`;
 
-export function createUI(root, { track, onStart, onRestart, onResume, onPause, onMenu, setTouch, press, sound }) {
+export function createUI(root, { track, onSelectCourse, onStart, onRestart, onResume, onPause, onMenu, setTouch, press, sound }) {
   root.innerHTML = TEMPLATE;
   const el = Object.fromEntries([...root.querySelectorAll('[data-ref]')].map((n) => [n.dataset.ref, n]));
   const listeners = new AbortController();
@@ -121,13 +134,17 @@ export function createUI(root, { track, onStart, onRestart, onResume, onPause, o
   // Buttons
   const click = (node, run) => node.addEventListener('click', () => { node.blur(); run(); }, { signal });
   click(el.start, onStart);
+  const otherCourse = () => track.id === 'ring' ? 'velocity' : 'ring';
+  el.courseSwitch.addEventListener('click', () => onSelectCourse(otherCourse()), { signal });
   click(el.pause, onPause);
   click(el.resume, onResume);
   click(el.restart, onRestart);
   click(el.again, onRestart);
   click(el.pauseMenu, onMenu);
   click(el.resultMenu, onMenu);
-  click(el.toggle, () => { const open = el.controls.classList.toggle('open'); el.toggle.setAttribute('aria-expanded', String(open)); });
+  click(el.toggle, () => el.controls.showModal());
+  click(el.closeGuide, () => el.controls.close());
+  el.controls.addEventListener('close', () => el.toggle.focus(), { signal });
 
   function showSound() {
     for (const node of [el.sound, el.menuSound]) {
@@ -175,18 +192,31 @@ export function createUI(root, { track, onStart, onRestart, onResume, onPause, o
   window.addEventListener('blur', releaseAll, { signal });
 
   // Minimap. North is +z and east is -x, matching what the driver sees from the grid.
-  const xs = track.samples.map((p) => -p.x);
-  const ys = track.samples.map((p) => -p.z);
-  const pad = 24;
-  const [minX, minY] = [Math.min(...xs) - pad, Math.min(...ys) - pad];
-  el.map.setAttribute('viewBox', `${minX} ${minY} ${Math.max(...xs) + pad - minX} ${Math.max(...ys) + pad - minY}`);
   const shape = (tag, attrs) => { const n = document.createElementNS(SVG, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); el.map.append(n); return n; };
-  const d = `M${track.samples.filter((_, i) => i % 4 === 0).map((p) => `${(-p.x).toFixed(1)} ${(-p.z).toFixed(1)}`).join('L')}Z`;
-  const base = [shape('path', { d, class: 'map-edge' }), shape('path', { d, class: 'map-road' })];
-  const broken = track.samples.filter((p) => p.s > track.jump.lip && p.s < track.jump.end);
-  shape('path', { d: `M${broken.map((p) => `${(-p.x).toFixed(1)} ${(-p.z).toFixed(1)}`).join('L')}`, fill: 'none', stroke: '#ff2d55', 'stroke-width': 16 });
-  const start = track.samples[0];
-  shape('line', { x1: -(start.x - start.rx * 17), y1: -(start.z - start.rz * 17), x2: -(start.x + start.rx * 17), y2: -(start.z + start.rz * 17), class: 'map-line' });
+  const outline = document.createElementNS(SVG, 'path');
+  el.courseOutline.append(outline);
+  const base = [shape('path', { class: 'map-edge' }), shape('path', { class: 'map-road' })];
+  const gap = shape('path', { fill: 'none', stroke: '#ff2d55', 'stroke-width': 16 });
+  const startLine = shape('line', { class: 'map-line' });
+  function setTrack(next) {
+    track = next;
+    text('courseName', track.name);
+    text('intro', track.intro);
+    el.courseSwitch.title = `Switch to ${COURSES[otherCourse()].name}`;
+    el.courseSwitch.setAttribute('aria-label', el.courseSwitch.title);
+    const xs = track.samples.map(p => -p.x), ys = track.samples.map(p => -p.z);
+    const minX = Math.min(...xs) - 24, minY = Math.min(...ys) - 24;
+    const bounds = `${minX} ${minY} ${Math.max(...xs) + 24 - minX} ${Math.max(...ys) + 24 - minY}`;
+    el.map.setAttribute('viewBox', bounds);
+    el.courseOutline.setAttribute('viewBox', bounds);
+    const path = points => 'M' + points.map(p => `${(-p.x).toFixed(1)} ${(-p.z).toFixed(1)}`).join('L');
+    outline.setAttribute('d', path(track.samples.filter((_, i) => i % 4 === 0)) + 'Z');
+    gap.setAttribute('d', path(track.samples.filter(p => p.s > track.jump.lip && p.s < track.jump.end)));
+    const start = track.samples[0];
+    for (const [key, value] of Object.entries({ x1: -start.x + start.rx * 17, y1: -start.z + start.rz * 17,
+      x2: -start.x - start.rx * 17, y2: -start.z - start.rz * 17 })) startLine.setAttribute(key, value);
+  }
+  setTrack(track);
   // Forks are redrawn each race: the gap between the routes, then each route in its own colour.
   const routes = document.createElementNS(SVG, 'g');
   el.map.append(routes);
@@ -259,7 +289,7 @@ export function createUI(root, { track, onStart, onRestart, onResume, onPause, o
     const me = game.results.find((r) => r.isPlayer);
     const place = me?.position ?? 1;
     text('medal', `${place}${suffix(place)}`);
-    text('resultTitle', ['You win the Grand Prix', 'So close to the top step', 'On the podium', 'Good drive'][place - 1] ?? 'You made it home');
+    text('resultTitle', place === 1 ? 'Race won' : 'Race results');
     text('total', formatTime(me?.time));
     text('fastest', formatTime(me?.best));
     const { record } = game;
@@ -292,7 +322,7 @@ export function createUI(root, { track, onStart, onRestart, onResume, onPause, o
     state = next;
     root.dataset.state = next;
     if (next !== 'racing') releaseAll();
-    if (next === 'menu') { bannerLeft = 0; el.start.focus({ preventScroll: true }); }
+    if (next === 'menu') { bannerLeft = 0; if (previous) el.start.focus({ preventScroll: true }); }
     if (next === 'paused') el.resume.focus({ preventScroll: true });
     if (next === 'countdown' && previous !== 'paused') bannerLeft = 0;
     if (next === 'finished') { fillResults(game); resultsDelay = 1.6; bannerLeft = 0; }
@@ -304,11 +334,11 @@ export function createUI(root, { track, onStart, onRestart, onResume, onPause, o
     const k = game.player;
     const speed = Math.round(Math.abs(k.speed) * 3.6);
     text('speed', String(speed));
-    const dial = (Math.min(1, speed / 195) * 100).toFixed(1);
+    const dial = (Math.min(1, speed / 300) * 100).toFixed(1);
     if (changed('dial', dial)) el.dial.style.strokeDashoffset = String(100 - dial);
     fill('boost', k.boostMeter);
     flag(el.dash, 'fast', k.boosting || k.turbo > 0);
-    flag(el.rush, 'on', game.state === 'racing' && (k.boosting || k.turbo > 0 || k.speed > 37));
+    flag(el.rush, 'on', game.state === 'racing' && (k.boosting || k.turbo > 0 || k.speed > PHYSICS.maxSpeed + 5));
 
     const level = k.drifting ? (k.driftCharge >= 1.7 ? 2 : k.driftCharge >= 0.75 ? 1 : 0) : -1;
     fill('driftFill', k.drifting ? Math.min(1, k.driftCharge / 1.7) : 0);
@@ -356,19 +386,21 @@ export function createUI(root, { track, onStart, onRestart, onResume, onPause, o
   }
 
   return {
+    setTrack,
     update(game, dt) {
       if (game.state !== state) enter(game.state, game);
       if (state !== 'menu') updateHud(game, dt);
       updateCount(game);
       for (const e of game.events) {
         if (e.kart === game.player) {
-          if (e.type === 'fall') banner('Lost in space', 'Build speed and try again', 2);
-          if (e.type === 'cannon') banner('Kaboom!', 'Shortcut', 1.6);
-          if (e.type === 'route') banner(ROUTES[e.route].name, { turbo: 'No rails. Hold your line', loot: 'Grab the boxes', bouncy: 'Boing!' }[e.route], 1.4);
-          if (e.type === 'fuel') banner('Fuel full', 'Hold Shift and jump', 1.6);
-		  if (e.type === 'golden') banner('Golden mushroom!', `Keep ${track.lucky.lateral > 0 ? 'right' : 'left'} and hit it`, 1.6);
-          if (e.type === 'leap') banner('Mega leap!', 'Over the wobbly bridge', 2);
-          if (e.type === 'land' && e.leap) banner('Nailed it!', 'Bridge skipped', 1.4);
+          if (e.type === 'fall') banner('Back on track', 'Go for the next checkpoint', 2);
+          if (e.type === 'cannon') banner('Launch assist', 'Shortcut engaged', 1.6);
+          if (e.type === 'route') banner(ROUTES[e.route].name, { turbo: 'No rails. Hold your line', loot: 'Grab the boxes', bouncy: 'Piston section' }[e.route], 1.4);
+          if (e.type === 'fuel') banner('Fuel full', 'Hold boost to clear the gap', 1.6);
+          if (e.type === 'hoop') banner('Gate boost', 'Fuel replenished', 1.2);
+		  if (e.type === 'golden') banner('Launch piston active', `Keep ${track.lucky.lateral > 0 ? 'right' : 'left'} for the shortcut`, 1.6);
+          if (e.type === 'leap') banner('Orbital transfer', 'Over the zero-g causeway', 2);
+          if (e.type === 'land' && e.leap) banner('Touchdown', 'Bridge skipped', 1.4);
           else if (e.type === 'land' && e.quality === 'smooth') banner('Smooth landing', 'Speed bonus', 1.1);
         }
         if (e.type !== 'lap' || e.kart !== game.player || e.kart.finished) continue;

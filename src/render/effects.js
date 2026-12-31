@@ -111,7 +111,7 @@ class Trail {
   }
 }
 
-const SPARKS = ['#fff1c9', '#33d6ff', '#ff5fc0'];
+const SPARKS = ['#ffc177', '#ffb15a', '#fff3c5'];
 const CONFETTI = [P.coral, P.sun, P.sea, P.pink, P.mint, P.cream];
 const rand = (v) => (Math.random() - 0.5) * 2 * v;
 
@@ -141,7 +141,7 @@ export function createEffects() {
         const m = models[i];
         if (!trails[i]) { trails[i] = new Trail(k.accent); group.add(trails[i].mesh); }
         const fast = k.boosting || k.turbo > 0;
-        trails[i].update(k, fast ? 1 : k.drifting && k.driftCharge >= 0.75 ? 0.45 : 0, dt);
+        trails[i].update(k, fast ? 0.3 : 0, dt);
         const yaw = m.root.rotation.y;
         const fx = Math.sin(yaw);
         const fz = Math.cos(yaw);
@@ -156,7 +156,7 @@ export function createEffects() {
           }
           if (!k.airborne && !k.falling && (k.offroad || k.surface === 'ice') && Math.abs(k.speed) > 5) light.emit(wx, k.y + 0.15, wz, k.vx * 0.3 + rand(1.6), 1.2 + Math.random() * 2, k.vz * 0.3 + rand(1.6), k.surface === 'ice' ? '#c9f6ff' : CONFETTI[n % 6], { life: 0.5, size: 0.4, gravity: 3, drag: 1.5 });
           // Speed streaks whip past the player.
-          if (k.isPlayer && (k.speed > 36 || k.flight)) light.emit(k.x + k.vx * 0.25 + rand(7), k.y + 1 + rand(3), k.z + k.vz * 0.25 + rand(7), -k.vx * 0.4, 0, -k.vz * 0.4, n % 2 ? '#ffffff' : '#9ff6ff', { life: 0.25, size: 0.2 });
+          if (k.isPlayer && (k.boosting || k.flight)) light.emit(k.x + k.vx * 0.25 + rand(7), k.y + 1 + rand(3), k.z + k.vz * 0.25 + rand(7), -k.vx * 0.4, 0, -k.vz * 0.4, n % 2 ? '#ffffff' : '#9ff6ff', { life: 0.25, size: 0.2 });
           if (fast) light.emit(k.x - fx * 2 - fz * side * 0.3, k.y + 0.6 + rand(0.1), k.z - fz * 2 + fx * side * 0.3, k.vx * 0.55 + rand(1.2), rand(1), k.vz * 0.55 + rand(1.2), n % 3 ? k.accent : '#fff3b0', { life: 0.3, size: 0.5, grow: -0.35 });
 		 // A golden comet tail for the mushroom leap.
           if (k.flight?.golden) for (let q = 0; q < 3; q++) light.emit(k.x + rand(1.1), k.y + 0.5 + rand(0.7), k.z + rand(1.1), rand(2), rand(2), rand(2), q ? '#ffd23f' : '#fff7c2', { life: 0.8, size: 0.75, grow: -0.6 });			 
@@ -192,11 +192,10 @@ export function createEffects() {
 /** Item boxes, rockets and slicks. Meshes are created and removed as the arrays change. */
 export function createItems(track) {
   const group = new THREE.Group();
-  const star = new THREE.Shape(Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2 + Math.PI / 2; const r = i % 2 ? 0.24 : 0.52; return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r); }));
-  const starGeo = new THREE.ExtrudeGeometry(star, { depth: 0.16, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 }).translate(0, 0, -0.08);
-  const starMat = new THREE.MeshStandardMaterial({ color: P.sun, metalness: 0.4, roughness: 0.25, emissive: '#ff9a00', emissiveIntensity: 0.45 });
-  const gemGeo = new THREE.IcosahedronGeometry(1.02, 0);
-  const gemMats = ['#5ff2ff', '#ff8fd0', '#9dff8a', '#ffd25e'].map((color) => new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.42, roughness: 0.05, metalness: 0.15, emissive: color, emissiveIntensity: 0.28, depthWrite: false, flatShading: true }));
+  const starGeo = new THREE.CylinderGeometry(0.33, 0.33, 1.08, 12);
+  const starMat = new THREE.MeshStandardMaterial({ color: '#c39e63', metalness: 0.65, roughness: 0.29, emissive: '#ae732e', emissiveIntensity: 0.35 });
+  const gemGeo = new THREE.BoxGeometry(1.16, 1.32, 1.16);
+  const gemMats = [new THREE.MeshPhysicalMaterial({ color: '#7f9caa', transparent: true, opacity: 0.39, roughness: 0.24, metalness: 0.4, clearcoat: 0.8, depthWrite: false })];
   const edgeGeo = new THREE.EdgesGeometry(gemGeo);
   const edgeMat = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 });
   const haloGeo = new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2);
@@ -214,8 +213,8 @@ export function createItems(track) {
   const blob = new THREE.Shape();
   for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2; const r = 1.25 + Math.sin(a * 3) * 0.16 + Math.sin(a * 5 + 1) * 0.13; blob[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
   const slickGeo = merge([
-    paint(new THREE.ShapeGeometry(blob).rotateX(-Math.PI / 2), '#a63cf0'), paint(new THREE.ShapeGeometry(blob).scale(0.72, 0.72, 1).rotateX(-Math.PI / 2).translate(-0.08, 0.012, 0.06), '#ff6fd6'),
-    ...[[0.4, 0.3, 0.2], [-0.5, 0.1, 0.27], [0.1, -0.55, 0.16]].map(([x, z, r]) => paint(new THREE.SphereGeometry(r, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(x, 0.01, z), '#ffb5ec')),
+    paint(new THREE.ShapeGeometry(blob).rotateX(-Math.PI / 2), '#252a2b'), paint(new THREE.ShapeGeometry(blob).scale(0.72, 0.72, 1).rotateX(-Math.PI / 2).translate(-0.08, 0.012, 0.06), '#45565c'),
+    ...[[0.4, 0.3, 0.2], [-0.5, 0.1, 0.27], [0.1, -0.55, 0.16]].map(([x, z, r]) => paint(new THREE.SphereGeometry(r, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(x, 0.01, z), '#556361')),
     ...[[0.95, 0.75], [-0.95, 0.75], [0, -1.2]].map(([x, z]) => paint(limb([x, 0, z], [x * 1.1, 0.42, z * 1.1], 0.05, 0.02, 6), P.sun)),
   ]);
   const slickMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.1 });

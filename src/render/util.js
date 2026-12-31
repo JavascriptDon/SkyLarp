@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const PALETTE = {
-  ink: '#14304f', cream: '#fff6df', coral: '#ff5a4a', sun: '#ffc928', sea: '#12b5cf', mint: '#58e0c0', pink: '#ff7fb0',
+  ink: '#1b2023', cream: '#e6e5da', coral: '#ae6550', sun: '#d9af6c', sea: '#758b95', mint: '#aec6bf', pink: '#b89e89',
 };
 
 /** Uniform shared by everything that moves with the wind or water. */
@@ -97,7 +97,7 @@ export function limb(a, b, r, r2 = r, seg = 10) {
   return g.translate(m.x, m.y, m.z);
 }
 
-export function canvasTexture(w, h, draw, { repeat = false, text = false } = {}) {
+export function canvasTexture(w, h, draw, { repeat = false } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -107,8 +107,6 @@ export function canvasTexture(w, h, draw, { repeat = false, text = false } = {})
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  // Lettering is redrawn once the display font has arrived.
-  if (text) document.fonts?.load('40px "Bowlby One"', 'SKYLARP 0123').then(() => { ctx.clearRect(0, 0, w, h); draw(ctx, w, h); t.needsUpdate = true; }).catch(() => {});
   return t;
 }
 

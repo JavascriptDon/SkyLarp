@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MEGA_JUMP } from '../game/config.js';
 import { ROUTES } from '../game/track.js';
-import { PALETTE as P, canvasTexture, clock, merge, paint, put, rng, limb } from './util.js';
+import { PALETTE as P, canvasTexture, clock, instances, merge, paint, put, rng, limb } from './util.js';
 
 /**
  * Sweeps a profile along the track. profile(i) returns [lateral, height] points; going from
@@ -81,7 +81,7 @@ function createGantry(track, group) {
   gantry.add(frame);
 
   const sign = canvasTexture(2048, 224, (c, w, h) => {
-    c.fillStyle = P.sea;
+    c.fillStyle = '#172029';
     c.fillRect(0, 0, w, h);
     const s = h / 4;
     for (let x = 0; x < 6; x++) for (let y = 0; y < 4; y++) {
@@ -89,16 +89,16 @@ function createGantry(track, group) {
       c.fillRect(x * s, y * s, s, s);
       c.fillRect(w - (x + 1) * s, y * s, s, s);
     }
-    c.font = '132px "Bowlby One", sans-serif';
+    c.font = '900 132px Arial, sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.lineJoin = 'round';
-    c.lineWidth = 24;
+    c.lineWidth = 3;
     c.strokeStyle = P.ink;
-    c.strokeText('SKYLARP GRAND PRIX', w / 2, h / 2 + 8, w - 780);
+    c.strokeText('SKYLARP  /  GRAND PRIX', w / 2, h / 2 + 8, w - 760);
     c.fillStyle = P.cream;
-    c.fillText('SKYLARP GRAND PRIX', w / 2, h / 2 + 8, w - 780);
-  }, { text: true });
+    c.fillText('SKYLARP  /  GRAND PRIX', w / 2, h / 2 + 8, w - 760);
+  });
   const board = new THREE.Mesh(merge([
     put(new THREE.PlaneGeometry(24.6, 2.7), 0, 8.1, -0.62, 0, Math.PI), put(new THREE.PlaneGeometry(24.6, 2.7), 0, 8.1, 0.62),
   ]), new THREE.MeshLambertMaterial({ map: sign, emissive: '#ffffff', emissiveMap: sign, emissiveIntensity: 0.25 }));
@@ -157,23 +157,60 @@ function runs(track, test) {
   return out;
 }
 
-const rainbow = (c, s, lift = 0.55) => c.setHSL(((s / 130) % 1 + 1) % 1, 1, lift);
+const edgeColor = (c, s, lift = 0.55) => {
+  if (lift < 0.4) return c.set('#333b40');
+  return c.set(Math.floor(s / 7) % 4 === 0 ? '#bd9559' : '#a2a7a6');
+};
+
+// The relief and roughness maps share a texture. Rubber is smoother along the
+// racing lines, while recessed joints and worn paint break up specular highlights.
+function runningSurface() {
+  const w = 512, h = 1024, random = rng(207);
+  const albedo = new Uint8Array(w * h * 4), relief = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const bend = 0.013 * Math.sin(y / h * Math.PI * 2);
+    for (let x = 0; x < w; x++) {
+      const u = x / w;
+      const rubber = Math.exp(-((Math.abs(u - 0.5 - bend) - 0.205) ** 2) / 0.003);
+      const noise = random(), grain = (noise - 0.5) * 29;
+      const joint = y % 256 < 3 || (Math.abs(x - (y < 512 ? 153 : 355)) < 1);
+      const paintLine = (x > 9 && x < 15) || (x > w - 16 && x < w - 10) || (Math.abs(x - w / 2) < 2 && y % 512 < 120);
+      const level = (joint ? 28 : 73 - rubber * 16) + grain + (paintLine && noise > 0.17 ? 104 : 0);
+      const i = (y * w + x) * 4;
+      albedo[i] = level; albedo[i + 1] = level + 2; albedo[i + 2] = level + 3; albedo[i + 3] = 255;
+      relief[i] = joint ? 14 : 132 + grain * 2;
+      relief[i + 1] = 214 - rubber * 85 + grain;
+      relief[i + 3] = 255;
+    }
+  }
+  const texture = (data, colorSpace) => {
+    const t = new THREE.DataTexture(data, w, h);
+    t.colorSpace = colorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.generateMipmaps = true;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    return t;
+  };
+  const detail = texture(relief, THREE.NoColorSpace);
+  return new THREE.MeshStandardMaterial({ map: texture(albedo, THREE.SRGBColorSpace), bumpMap: detail,
+    bumpScale: 0.055, roughnessMap: detail, roughness: 0.98, metalness: 0.18, side: THREE.DoubleSide });
+}
 
 function roadTexture(base, dots) {
   const random = rng(3);
   return canvasTexture(512, 1024, (c, w, h) => {
     c.fillStyle = base;
     c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 1500; i++) {
+    for (let i = 0; i < 2200; i++) {
       c.fillStyle = dots[i % dots.length];
-      const r = random() * random() * 5 + 0.6;
+      const r = random() * random() * 3.4 + 0.35;
       c.beginPath(); c.arc(random() * w, random() * h, r, 0, 7); c.fill();
     }
-    c.fillStyle = 'rgba(255,255,255,.75)';
-    for (let i = 0; i < 4; i++) c.fillRect(w / 2 - 5, i * 256 + 40, 10, 120);
-    c.fillStyle = 'rgba(120,240,255,.5)';
-    c.fillRect(18, 0, 7, h);
-    c.fillRect(w - 25, 0, 7, h);
+    c.fillStyle = 'rgba(225,225,215,.35)';
+    for (let i = 0; i < 4; i++) c.fillRect(w / 2 - 3, i * 256 + 48, 6, 82);
   }, { repeat: true });
 }
 
@@ -194,7 +231,7 @@ function ribbon(track, from, to, cols, material, { uv = true } = {}) {
     cols.forEach(([col0], j) => {
       const l = typeof col0 === 'function' ? col0(s) : col0;
       const k = i * cols.length + j;
-      rainbow(c, s + (cols[j][2] ?? 0)).toArray(col, k * 3);
+      edgeColor(c, s + (cols[j][2] ?? 0)).toArray(col, k * 3);
       uvs.set([uv ? (l + 7) / 14 : j / (cols.length - 1), s / 40], k * 2);
       if (i < rows - 1 && j < cols.length - 1) idx.push(k, k + 1, k + cols.length + 1, k, k + cols.length + 1, k + cols.length);
     });
@@ -230,11 +267,11 @@ function signBoard(text, colour, width = 16) {
     c.lineWidth = 14;
     c.strokeRect(7, 7, w - 14, h - 14);
     c.fillStyle = P.cream;
-    c.font = '84px "Bowlby One", sans-serif';
+    c.font = '900 84px Arial, sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(text, w / 2, h / 2 + 6, w - 60);
-  }, { text: true });
+  });
   return new THREE.Mesh(new THREE.PlaneGeometry(width, width * 0.156).rotateY(Math.PI), new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }));
 }
 
@@ -255,16 +292,15 @@ export function createCircuit(track) {
   const forked = (s) => track.forks.some((f) => track.inside(s, f));
   const solid = runs(track, (s) => !moving(s) && !gap(s) && !forked(s));
 
-  const roadMap = roadTexture('#1d1450', ['#ff4fd8', '#4ff2ff', '#fff37a', '#8d6bff', '#6dff9c']);
-  const road = new THREE.MeshStandardMaterial({ map: roadMap, emissive: '#ffffff', emissiveMap: roadMap, emissiveIntensity: 0.35, roughness: 0.3, metalness: 0.2, side: THREE.DoubleSide });
-  const iceMap = roadTexture('#9fe6ff', ['#ffffff', '#d9faff', '#63c4ff']);
-  const ice = new THREE.MeshStandardMaterial({ map: iceMap, emissive: '#2a8fc0', emissiveIntensity: 0.5, roughness: 0.08, metalness: 0.2 });
-  const glow = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false });
-  const rail = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
-  const dust = new THREE.MeshLambertMaterial({ color: '#3a1f78', emissive: '#2a0f5c', side: THREE.DoubleSide });
+  const road = runningSurface();
+  const iceMap = roadTexture('#aabec0', ['#f2f5ef', '#d6e2e1', '#8eaaad']);
+  const ice = new THREE.MeshStandardMaterial({ map: iceMap, color: '#dce7e4', roughness: 0.28, metalness: 0.08 });
+  const glow = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.46, roughness: 0.48, side: THREE.DoubleSide });
+  const rail = new THREE.MeshStandardMaterial({ color: '#67737a', metalness: 0.8, roughness: 0.32, side: THREE.DoubleSide });
+  const dust = new THREE.MeshStandardMaterial({ color: '#444a4c', roughness: 0.69, metalness: 0.45, side: THREE.DoubleSide });
 
   const roadProfile = () => [[-W, 0], [-W / 2, 0], [0, 0], [W / 2, 0], [W, 0]];
-  const neon = (lift, offset = 0) => ({ hard: true, color: (c, v) => rainbow(c, v.s + offset, lift) });
+  const neon = (lift, offset = 0) => ({ hard: true, color: (c, v) => edgeColor(c, v.s + offset, lift) });
   /** Ordinary road with its shoulders and rails, over the samples that pass the test. */
   function paved(test, parent) {
     const put_ = (geometry, material) => {
@@ -287,11 +323,25 @@ export function createCircuit(track) {
         // Underside glow so the floating road reads from below.
         put_(sweep(track, from, count, () => strip([[B + 0.35, 1.05], [B - 0.4, -1.1]]), neon(0.3, 90)), glow);
       }
-      put_(sweep(track, from, count, () => [[B - 0.4, -1.1], [0, -1.6], [-B + 0.4, -1.1]], { color: (c, v) => rainbow(c, v.s, 0.12) }), glow);
+      put_(sweep(track, from, count, () => [[B - 0.4, -1.1], [0, -1.6], [-B + 0.4, -1.1]], { color: (c, v) => edgeColor(c, v.s, 0.12) }), glow);
     }
   }
   const fixed = (s) => !moving(s) && !gap(s) && !forked(s);
   paved(fixed, group);
+  const uprights = [], reflectors = [], crossmembers = [];
+  for (let s = 0; s < track.length; s += 8) {
+    if (!fixed(s)) continue;
+    const f = track.frame(s);
+    crossmembers.push({ x: f.x, y: f.y - 1.35, z: f.z, ry: f.heading, rz: -track.bankAt(s), sx: B * 2, sy: 0.63, sz: 0.52 });
+    for (const side of [-1, 1]) {
+      const p = track.pointAt(s, side * B);
+      uprights.push({ x: p.x, y: p.y - 0.05, z: p.z, ry: f.heading, sx: 0.38, sy: 2.5, sz: 0.34 });
+      reflectors.push({ x: p.x, y: p.y + 1.14, z: p.z, ry: f.heading, sx: 0.17, sy: 0.075, sz: 0.55 });
+    }
+  }
+  const billet = new THREE.BoxGeometry();
+  group.add(instances(billet, rail, [...uprights, ...crossmembers], { cast: true, receive: true }),
+    instances(billet, new THREE.MeshStandardMaterial({ color: '#f5d59e', emissive: '#ffc783', emissiveIntensity: 1.55 }), reflectors));
 
   // Road that moves: the wobbly bridge (no rails), the wave road and the collapsing halves.
   const dynamic = [];
@@ -314,7 +364,7 @@ export function createCircuit(track) {
     ];
     // Flashing red sheet: this half is about to drop.
     const alarm = ribbon(track, collapse.from, collapse.to, [[a, 0.09], [(a + b) / 2, 0.09], [b, 0.09]],
-      new THREE.MeshBasicMaterial({ color: '#ff2d55', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+      new THREE.MeshBasicMaterial({ color: '#cf6140', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
     half.add(...parts.map((p) => p.mesh), alarm.mesh);
     group.add(half);
     return { side, half, alarm: alarm.mesh };
@@ -324,7 +374,7 @@ export function createCircuit(track) {
   const rampMap = canvasTexture(256, 256, (c) => {
     c.fillStyle = P.sun;
     c.fillRect(0, 0, 256, 256);
-    c.strokeStyle = '#ff3d81';
+    c.strokeStyle = '#323434';
     c.lineWidth = 32;
     for (let y = -60; y < 340; y += 84) { c.beginPath(); c.moveTo(20, y + 70); c.lineTo(128, y); c.lineTo(236, y + 70); c.stroke(); }
   }, { repeat: true });
@@ -344,14 +394,14 @@ export function createCircuit(track) {
   for (const s of [jump.lip, jump.end]) {
     const f = track.frame(s);
     const lift = s === jump.lip ? MEGA_JUMP.rampHeight : 0;
-    const bar = add(new THREE.BoxGeometry(B * 2, 0.35, 0.5), new THREE.MeshBasicMaterial({ color: '#ff2d55', toneMapped: false }));
+    const bar = add(new THREE.BoxGeometry(B * 2, 0.35, 0.5), new THREE.MeshBasicMaterial({ color: '#cf6140', toneMapped: false }));
     bar.position.set(f.x, f.y + lift - 0.15, f.z);
     bar.rotation.y = f.heading;
   }
   const arch = (s, text, colour) => {
     const f = track.frame(s);
     const node = new THREE.Group();
-    const posts = [-1, 1].map((k) => paint(put(new THREE.CylinderGeometry(0.22, 0.28, 10, 8), k * (B + 0.7), 4.5, 0), '#8d6bff'));
+    const posts = [-1, 1].map((k) => paint(put(new THREE.CylinderGeometry(0.22, 0.28, 10, 8), k * (B + 0.7), 4.5, 0), '#68747c'));
     posts.push(paint(put(new THREE.BoxGeometry(B * 2 + 2, 0.25, 0.25), 0, 9.6, 0.1), P.cream));
     const face = signBoard(text, colour);
     face.position.y = 8.3;
@@ -360,11 +410,11 @@ export function createCircuit(track) {
     node.rotation.y = f.heading;
     group.add(node);
   };
-  arch(jump.fuel, 'BOOST FUEL', '#0d7fb8');
-  arch(jump.lip - 30, 'MEGA JUMP - BOOST NOW', '#d81e5b');
-  arch(bridge.from - 14, 'WOBBLY BRIDGE', '#7a3cff');
-  arch(collapse.from - 14, 'ROAD COLLAPSES', '#d81e5b');
-  const fuelRing = add(new THREE.TorusGeometry(5.5, 0.35, 10, 40), new THREE.MeshBasicMaterial({ color: '#4ff2ff', toneMapped: false }));
+  arch(jump.fuel, 'BOOST FUEL', '#424e55');
+  arch(jump.lip - 30, 'MEGA JUMP - BOOST NOW', '#856642');
+  arch(bridge.from - 14, 'ZERO-G CAUSEWAY', '#48545c');
+  arch(collapse.from - 14, 'ROAD COLLAPSES', '#856642');
+  const fuelRing = add(new THREE.TorusGeometry(5.5, 0.35, 10, 40), new THREE.MeshBasicMaterial({ color: '#c7d8df', toneMapped: false }));
   const fuelFrame = track.frame(jump.fuel);
   fuelRing.position.set(fuelFrame.x, fuelFrame.y + 1.5, fuelFrame.z);
   fuelRing.rotation.y = fuelFrame.heading;
@@ -378,20 +428,20 @@ export function createCircuit(track) {
       void main(){
         float x = abs(vUv.x - .5) * 2.;
         float f = fract(vUv.y * 60. + x * .62 - uTime * 2.4);
-        float a = smoothstep(.3, .4, f) * smoothstep(.92, .82, f);
-        vec3 c = mix(vec3(.02, .5, 1.), vec3(1., .95, .2), a);
-        c = mix(c, vec3(.6, 1., 1.), smoothstep(.82, .9, x));
+        float a = smoothstep(.3, .4, f) * (1. - smoothstep(.82, .92, f));
+        vec3 c = mix(vec3(.05, .063, .065), vec3(.84, .57, .22), a);
+        c = mix(c, vec3(.62, .66, .65), smoothstep(.82, .9, x));
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
       }`,
   });
   // The two sides of an open fork, each edged in its own colour, with a sign before the split.
   const routeLooks = Object.fromEntries(Object.entries(ROUTES).map(([type, r]) => [type, {
-    edge: new THREE.MeshBasicMaterial({ color: r.colour, side: THREE.DoubleSide, toneMapped: false }),
-    wall: new THREE.MeshBasicMaterial({ color: r.colour, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }),
-    sign: signBoard(r.name, type === 'turbo' ? '#c2410c' : type === 'loot' ? '#0d7fb8' : '#b0188f', 10.5),
+    edge: new THREE.MeshStandardMaterial({ color: r.colour, metalness: 0.25, roughness: 0.6, side: THREE.DoubleSide }),
+    wall: rail,
+    sign: signBoard(r.name, '#293237', 10.5),
   }]));
-  const arrow = signBoard('<   PICK A ROAD   >', '#3a1f78', 12);
+  const arrow = signBoard('ROUTE SPLIT', '#293237', 12);
   const postMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
   function buildFork(fork) {
     if (!fork.open) { paved((s) => track.inside(s, fork), extras); return; }
@@ -414,7 +464,7 @@ export function createCircuit(track) {
     const node = new THREE.Group();
     node.position.set(f.x, f.y, f.z);
     node.rotation.y = f.heading;
-    const posts = [-1, 1].map((k) => paint(put(new THREE.CylinderGeometry(0.22, 0.28, 11, 8), k * (B + 0.7), 5, 0), '#8d6bff'));
+    const posts = [-1, 1].map((k) => paint(put(new THREE.CylinderGeometry(0.22, 0.28, 11, 8), k * (B + 0.7), 5, 0), '#68747c'));
     posts.push(paint(put(new THREE.BoxGeometry(B * 2 + 2, 0.25, 0.25), 0, 10.6, 0.1), P.cream));
     node.add(new THREE.Mesh(merge(posts), postMaterial));
     for (const side of [-1, 1]) {

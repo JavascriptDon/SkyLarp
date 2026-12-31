@@ -58,6 +58,19 @@ test('quitting a race leaves the record alone', () => {
   assert.equal(game.ghost, null);
 });
 
+test('the original Ring record and Velocity record can coexist', () => {
+  const frames = [Array(9).fill(0), Array(9).fill(1)];
+  const ringRun = { length: track.length, time: 121, frames };
+  const velocityRun = { length: createTrack('velocity').length, time: 170, frames };
+  const storage = memory(new Map([['skylarp.ghost.v1', JSON.stringify(ringRun)]]));
+  const ring = createGhostStore(storage, 'ring');
+  const velocity = createGhostStore(storage, 'velocity');
+  assert.equal(velocity.load(ringRun.length), null);
+  velocity.save(velocityRun);
+  assert.deepEqual(ring.load(ringRun.length), ringRun);
+  assert.deepEqual(velocity.load(velocityRun.length), velocityRun);
+});
+
 test('broken or blocked storage is ignored', () => {
   const broken = createGhostStore(() => { throw new Error('blocked'); });
   assert.equal(broken.load(track.length), null);

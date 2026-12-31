@@ -120,6 +120,7 @@ export function createGame(track, { seed = null, opponents = RACERS.length - 1, 
       if (result.launched) game.events.push({ type: 'launch', kart });
       if (result.landed) game.events.push({ type: 'land', kart, quality: result.landed, leap: result.leapt });
       if (result.fuelled) game.events.push({ type: 'fuel', kart });
+      if (result.hoop) game.events.push({ type: 'hoop', kart });
       const lane = track.lane(kart.s, kart.lateral);
       const route = lane && lane.k > 0.5 ? lane.type : null;
       if (route && route !== kart.route) game.events.push({ type: 'route', kart, route });

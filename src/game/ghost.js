@@ -46,16 +46,17 @@ const isRun = (run, length) => run?.length === length && Number.isFinite(run.tim
   && run.frames.every((f) => Array.isArray(f) && f.length === 9 && f.every(Number.isFinite));
 
 /** Keeps the record in the browser. Storage can be blocked or full; the race carries on regardless. */
-export function createGhostStore(storage = () => globalThis.localStorage) {
+export function createGhostStore(storage = () => globalThis.localStorage, course = 'ring') {
+  const key = course === 'ring' ? KEY : `${KEY}.${course}`;
   return {
     load(length) {
       try {
-        const run = JSON.parse(storage().getItem(KEY));
+        const run = JSON.parse(storage().getItem(key));
         return isRun(run, length) ? run : null;
       } catch { return null; }
     },
     save(run) {
-      try { storage().setItem(KEY, JSON.stringify(run)); } catch { /* the record lasts until the page closes */ }
+      try { storage().setItem(key, JSON.stringify(run)); } catch { /* the record lasts until the page closes */ }
     },
   };
 }

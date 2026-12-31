@@ -64,3 +64,19 @@ test('restart clears the previous race', () => {
   assert.equal(game.items.projectiles.length + game.items.traps.length, 0);
   assert.ok(game.karts.every((k) => k.lap === 0 && k.speed === 0 && !k.item));
 });
+
+test('Velocity keeps its opening straight clear and races three laps with five opponents', () => {
+  const velocity = createTrack('velocity');
+  assert.ok(velocity.length > track.length);
+  assert.ok(velocity.forks[0].from >= 250);
+  for (let s = 0; s <= 250; s += 5) assert.ok(Math.abs(velocity.frame(s).x) < 0.1);
+  const game = createGame(velocity, { seed: 7, controller: createAI(), items: createItems() });
+  game.start();
+  for (let i = 0; i < 60 * 420 && game.state !== 'finished'; i++) game.step(autoInput(game), DT);
+  assert.equal(game.player.lapTimes.length, LAPS);
+  assert.equal(game.results.length, 6);
+  assert.ok(game.karts.every(k => k.lap >= LAPS - 1));
+  game.start();
+  assert.equal(game.track.id, 'velocity');
+  assert.equal(game.state, 'countdown');
+});

@@ -7,7 +7,7 @@ export const NO_INPUT = Object.freeze({
 
 /** Everything that is cleared whenever a kart is put back on the road. */
 const GROUNDED = {
-  vx: 0, vz: 0, vy: 0, speed: 0, airborne: false, falling: false, airTime: 0, climb: 0, flight: null,
+  vx: 0, vz: 0, vy: 0, speed: 0, airborne: false, falling: false, fallStart: null, airTime: 0, climb: 0, flight: null,
   offroad: false, wrongWay: false, drifting: false, driftCharge: 0, turbo: 0, spin: 0, boosting: false,
 };
 
@@ -61,7 +61,7 @@ export function resetKart(kart, track) {
 /** After a fall: back to the retry point, with enough boost in the tank to try again. */
 function respawn(kart, track) {
   const from = kart.s;
-  placeKart(kart, track, track.respawnAt(from), clamp(kart.lateral, -3, 3));
+  placeKart(kart, track, track.respawnAt(kart.fallStart ?? from), clamp(kart.lateral, -3, 3));
   kart.boostMeter = Math.max(kart.boostMeter, 0.6);
   return wrapDelta(kart.s - from, track.length);
 }
@@ -271,6 +271,18 @@ export function updateKart(kart, input, dt, track, speedScale = 1) {
   }
 
   const onDeck = !kart.airborne && !kart.falling;
+  if (kart.falling && kart.fallStart === null) kart.fallStart = kart.s;
+  let hoop = false;
+  if (onDeck && travelled > 0 && !fell) {
+    for (const gate of track.hoops) {
+      const past = wrapDelta(kart.s - gate.s, track.length);
+      if (past >= 0 && past < travelled && Math.abs(kart.lateral - gate.lateral) < 2.9) {
+        startTurbo(kart, 1.1, 6);
+        kart.boostMeter = Math.min(1, kart.boostMeter + 0.25);
+        hoop = true;
+      }
+    }
+  }
   kart.offroad = onDeck && !track.isOpen(kart.s) && !track.forkAt(kart.s) && Math.abs(kart.lateral) > track.halfWidth
     && !(track.inside(kart.s, { from: track.jump.lip - 20, to: track.jump.lip + 1 }));
   kart.surface = track.surfaceAt(kart.s);
@@ -295,7 +307,7 @@ export function updateKart(kart, input, dt, track, speedScale = 1) {
     fuelled = true;
   }
 
-  return { travelled, hitWall, turboStarted, landed, fell, launched, fuelled };
+  return { travelled, hitWall, turboStarted, landed, fell, launched, fuelled, hoop };
 }
 
 /** Straight, settled landings keep and add speed; sideways ones cost it. */

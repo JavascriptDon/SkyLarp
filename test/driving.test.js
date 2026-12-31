@@ -66,13 +66,13 @@ test('D turns right (seen from behind) and A turns left', () => {
 
 test('downhill builds speed past the engine limit and uphill slows', () => {
   const down = solo();
-  place(down, track.mark(161, 170), 32);
+  place(down, track.mark(161, 170), PHYSICS.maxSpeed);
   run(down, GO, 1.5);
-  assert.ok(down.player.speed > 37, `downhill ${down.player.speed}`);
+  assert.ok(down.player.speed > PHYSICS.maxSpeed + 5, `downhill ${down.player.speed}`);
   const up = solo();
-  place(up, track.mark(0, 90), 32);
+  place(up, track.mark(0, 90), PHYSICS.maxSpeed);
   run(up, GO, 1.5);
-  assert.ok(up.player.speed < 29, `uphill ${up.player.speed}`);
+  assert.ok(up.player.speed < PHYSICS.maxSpeed - 3, `uphill ${up.player.speed}`);
 });
 
 test('drifting keeps speed, charges a turbo and shoves forward on release', () => {
@@ -181,6 +181,30 @@ test('hazards change from race to race and repeat for the same seed', () => {
   const layout = (seed) => { track.shuffle(seed); return JSON.stringify([track.hazards, track.ramps, track.cannon, track.boostPads]); };
   assert.equal(layout(5), layout(5));
   assert.notEqual(layout(5), layout(6));
+});
+
+test('fork geometry and accelerator positions repeat for the same seed', () => {
+  const layout = (seed) => {
+    track.shuffle(seed);
+    return { forks: track.forks.map(({ reach, loft }) => [reach, loft]), gates: track.hoops };
+  };
+  const first = layout(5), second = layout(6);
+  assert.notDeepEqual(first.forks, second.forks);
+  assert.notDeepEqual(first.gates, second.gates);
+  assert.deepEqual(first, layout(5));
+});
+
+test('driving through an accelerator rewards a clean pass once', () => {
+  for (const offset of [0, 5]) {
+    const game = solo();
+    const gate = track.hoops[0];
+    const k = place(game, gate.s - 1.5, 25, gate.lateral + offset);
+    k.boostMeter = 0.2;
+    const events = run(game, GO, 0.18);
+    assert.equal(count(events, 'hoop'), offset === 0 ? 1 : 0);
+    assert.equal(k.turbo > 0, offset === 0);
+    assert.equal(k.boostMeter > 0.44, offset === 0);
+  }
 });
 
 test('mushrooms bounce and hammers knock', () => {

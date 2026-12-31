@@ -5,13 +5,13 @@ export const WALL_OFFSET = 11.5; // lateral distance of the neon rails from the 
 export const KART_RADIUS = 1.1;
 
 export const PHYSICS = {
-  maxSpeed: 32,
-  boostSpeed: 45,
-  topSpeed: 56,
-  offroadSpeed: 18,
+  maxSpeed: 54,
+  boostSpeed: 68,
+  topSpeed: 82,
+  offroadSpeed: 30,
   reverseSpeed: 10,
-  accel: 20,
-  brake: 40,
+  accel: 36,
+  brake: 52,
   turnRate: 1.9,
   grip: 9,
   driftGrip: 2.6,
@@ -27,13 +27,13 @@ export const SURFACES = {
 };
 
 /** The broken-track jump: ramp shape, and the slowest speed that still clears the gap. */
-export const MEGA_JUMP = { rampLength: 16, rampHeight: 3.2, minSpeed: 39 };
+export const MEGA_JUMP = { rampLength: 16, rampHeight: 3.2, minSpeed: (PHYSICS.maxSpeed + PHYSICS.boostSpeed) / 2 };
 
 export const RACERS = [
-  { name: 'You', color: '#1e6bff', accent: '#35f0ff' },
-  { name: 'Pip', color: '#ff4b3e', accent: '#ffd23f' },
-  { name: 'Marigold', color: '#ffb000', accent: '#ff5da2' },
-  { name: 'Bramble', color: '#2fb457', accent: '#d7ff4a' },
-  { name: 'Nova', color: '#9b4dff', accent: '#ff8ae2' },
-  { name: 'Cobalt', color: '#14b8c4', accent: '#ffffff' },
+  { name: 'You', color: '#be5b32', accent: '#d8d6c9' },
+  { name: 'Captain Crouton', color: '#873a32', accent: '#bdb7a2' },
+  { name: 'Miso', color: '#ac8a50', accent: '#dfd5c3' },
+  { name: 'Doctor Dill', color: '#426c69', accent: '#c1cebf' },
+  { name: 'Plum Pluto', color: '#535e79', accent: '#b9c3d1' },
+  { name: 'Pocket Comet', color: '#698591', accent: '#e1e4db' },
 ];

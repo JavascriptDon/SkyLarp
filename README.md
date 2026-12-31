@@ -1,6 +1,6 @@
-# Skylarp Kart Grand Prix
+# SKYLARP
 
-A browser-based 3D kart racer set in deep space, built with vanilla JavaScript and Three.js. Race six karts across a three-lap floating circuit with no backend or external assets at runtime.
+A browser-based 3D kart racer built with vanilla JavaScript and Three.js. Select the footer map to switch between Kepler Ring and Kepler Velocity, then race five opponents over three laps. Velocity opens with a 250-metre straight and wider banked turns. Each circuit keeps its own record and ghost.
 
 ## Features
 
@@ -9,10 +9,10 @@ A browser-based 3D kart racer set in deep space, built with vanilla JavaScript a
 - Four race items: **boost**, **rocket**, **shield**, and **slick trap**
 - Five opponents with lightweight AI
 - Three route forks that offer different tradeoffs:
-  - **Turbo Sky Road** — a raised, fast route
-  - **Prize Road** — a railed route with extra item opportunities
-  - **Bouncy Dip** — a lower, springy route
-- Randomized hazards and track variants for each race
+  - **Express Line** — a raised, fast route
+  - **Cargo Lane** — a railed route with extra item opportunities
+  - **Transfer Lane** — a lower, springy route
+- Seeded fork spans and elevations, hazard patterns, and three accelerator gates per race. Driving through a gate gives a turbo and refills a quarter of the boost tank.
 - Lap times, best times, race positions, race results, and a saved personal ghost
 - Procedurally synthesized music and sound effects
 - Keyboard and touch controls

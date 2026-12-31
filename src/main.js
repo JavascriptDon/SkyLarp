@@ -10,10 +10,18 @@ import { createRaceAudio } from './audio/race-audio.js';
 import { createView } from './render/view.js';
 import { createUI } from './ui/ui.js';
 
-const track = createTrack();
-const game = createGame(track, { controller: createAI(), items: createItems(), ghosts: createGhostStore() });
+const sessions = new Map();
+function courseSession(id) {
+  if (!sessions.has(id)) {
+    sessions.set(id, createGame(createTrack(id), {
+      controller: createAI(), items: createItems(), ghosts: createGhostStore(undefined, id),
+    }));
+  }
+  return sessions.get(id);
+}
+let game = courseSession('ring');
 const canvas = document.getElementById('game-canvas');
-const view = createView(canvas, track);
+let view = createView(canvas, game.track);
 
 const audio = createRaceAudio(createSfx());
 // Browsers, iPhones especially, only allow sound to start from a tap, click or key press.
@@ -24,9 +32,21 @@ for (const type of gestures) window.addEventListener(type, unlock, { capture: tr
 const input = createInput({
   onPause: () => (game.state === 'paused' ? game.resume() : game.pause()),
 });
-const start = () => { input.clear(); game.start(); };
+const start = () => {
+  view ??= createView(canvas, game.track);
+  if (!view) return;
+  input.clear();
+  game.start();
+};
 const ui = createUI(document.getElementById('ui'), {
-  track,
+  track: game.track,
+  onSelectCourse: (id) => {
+    if (game.state !== 'menu') return;
+    game = courseSession(id);
+    view?.setTrack(game.track);
+    ui.setTrack(game.track);
+    if (import.meta.env.DEV) window.__race = game;
+  },
   onStart: start,
   onRestart: start,
   onResume: () => game.resume(),
@@ -37,7 +57,7 @@ const ui = createUI(document.getElementById('ui'), {
   sound: audio,
 });
 
-const resize = () => view.resize();
+const resize = () => view?.resize();
 const hide = () => {
   if (document.hidden) game.pause();
   // Frames stop in a background tab, so the audio is told directly.
@@ -54,7 +74,7 @@ function frame(now) {
   game.step(input.read(), dt);
   audio.update(game);
   ui.update(game, dt);
-  view.update(game, dt);
+  view?.update(game, dt);
   frameId = requestAnimationFrame(frame);
 }
 frameId = requestAnimationFrame(frame);
@@ -68,7 +88,7 @@ import.meta.hot?.dispose(() => {
   document.removeEventListener('visibilitychange', hide);
   input.dispose();
   ui.dispose();
-  view.dispose();
+  view?.dispose();
   for (const type of gestures) window.removeEventListener(type, unlock, { capture: true });
   audio.dispose();
 });
