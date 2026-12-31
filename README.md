@@ -4,7 +4,7 @@ A browser-based 3D kart racer built with vanilla JavaScript and Three.js. Select
 
 ## Features
 
-- Full 3D racing circuit with hills, banks, jumps, ice, collapsing sections, bouncy roads, and other hazards
+- Two orbital circuits with banked turns, jumps, ice, and collapsing road sections
 - Drifting, chargeable mini-turbos, fuel boosts, ramps, and clean-landing bonuses
 - Four race items: **boost**, **rocket**, **shield**, and **slick trap**
 - Five opponents with lightweight AI
@@ -33,12 +33,15 @@ A browser-based 3D kart racer built with vanilla JavaScript and Three.js. Select
 
 On touch devices, on-screen steering, pedal, drift, boost, item, and reset controls appear while racing.
 
+On small screens, your position appears on a dark badge above the lap counter. The countdown, route notices, and wrong-way warnings appear directly below the race clock, keeping the road ahead visible. Lap and best times reappear when the message clears.
+
 ### Driving tips
 
 - Release drift after charging it to earn a mini-turbo.
 - Hold boost only when the boost gauge has fuel.
 - Build extra speed from downhills and smooth landings.
 - Fuel is required to clear the broken section of the mega jump.
+- When “Launch piston active” appears, follow its left or right cue to take the shortcut over the causeway.
 - Use `R` to return to the track after a difficult fall or reset.
 
 ## Getting started
