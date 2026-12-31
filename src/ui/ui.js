@@ -53,9 +53,17 @@ const TEMPLATE = `
     <div class="place" data-ref="place"><b data-ref="position">1</b><span><i data-ref="suffix">st</i><small data-ref="field">of 6</small></span></div>
     <div class="lap">Lap <b data-ref="lap">1</b><span>/${LAPS}</span></div>
   </div>
-  <div class="times">
-    <b class="clock" data-ref="time">0:00.00</b>
-    <span class="splits"><span>Lap <em data-ref="current">0:00.00</em></span><span>Best <em data-ref="best">-:--.--</em></span></span>
+  <div class="race-timing">
+    <div class="times">
+      <b class="clock" data-ref="time">0:00.00</b>
+      <span class="splits"><span>Lap <em data-ref="current">0:00.00</em></span><span>Best <em data-ref="best">-:--.--</em></span></span>
+    </div>
+    <div class="count" data-ref="count" aria-live="assertive">
+      <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+      <b data-ref="number"></b>
+    </div>
+    <div class="wrong" data-ref="wrong" role="alert">${ICONS.turn}<span>Wrong way</span></div>
+    <div class="banner" data-ref="banner" role="status"><b data-ref="bannerTitle"></b><span data-ref="bannerText"></span></div>
   </div>
   <div class="corner">
     <div class="corner-buttons">
@@ -75,13 +83,6 @@ const TEMPLATE = `
   </div>
   <div class="rush" data-ref="rush"></div>
 </section>
-
-<div class="count" data-ref="count" aria-live="assertive">
-  <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
-  <b data-ref="number"></b>
-</div>
-<div class="wrong" data-ref="wrong" role="alert">${ICONS.turn}<span>Wrong way</span></div>
-<div class="banner" data-ref="banner" role="status"><b data-ref="bannerTitle"></b><span data-ref="bannerText"></span></div>
 
 <section class="touch" data-ref="touch" aria-label="Touch controls">
   <div class="pad steer">

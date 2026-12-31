@@ -207,10 +207,9 @@ kbd { display: inline-grid; place-items: center; min-width: 32px; height: 30px; 
 .is-touch .gauge > span { font-size: 12px; margin-bottom: 2px; }
 .is-touch .gauge div { height: 8px; }
 .is-touch .place b { font-size: 64px; }
-.is-touch .place { -webkit-text-stroke-width: 9px; }
 .is-touch .place i { font-size: 22px; }
 .is-touch .place small { font-size: 14px; margin-top: 3px; }
-.is-touch .place span { padding-bottom: 4px; -webkit-text-stroke-width: 6px; }
+.is-touch .place span { padding-bottom: 4px; }
 .is-touch .lap { margin-top: 4px; padding: 4px 12px; border-width: 3px; border-left-width: 12px; font-size: 14px; }
 .is-touch .lap b { font-size: 18px; }
 .is-touch .map { width: 104px; height: 118px; }
@@ -286,14 +285,6 @@ kbd { display: inline-grid; place-items: center; min-width: 32px; height: 30px; 
   .controls-toggle { display: block; }
   .controls { display: none; }
   .controls.open { display: block; }
-  .count { top: calc(var(--top) + 72px); }
-  .count b { font-size: 72px; -webkit-text-stroke-width: 13px; }
-  .count b.word { font-size: 52px; }
-  .banner { top: calc(var(--top) + 80px); padding: 8px 20px 14px; }
-  .banner b { font-size: 30px; }
-  .banner span { font-size: 14px; }
-  .wrong { top: calc(var(--top) + 90px); }
-  .lights i { width: 22px; height: 22px; }
   /* Sideways phones are short, so every panel and button is trimmed to leave the road in view. */
   .is-touch .place b { font-size: 48px; }
   .is-touch .place i { font-size: 17px; }
@@ -326,10 +317,6 @@ kbd { display: inline-grid; place-items: center; min-width: 32px; height: 30px; 
   .touch .reset { bottom: calc(var(--bottom) + 80px); width: 40px; height: 40px; }					  
   .pause .card { gap: 12px; padding: 30px 26px 24px; }
 }
-/* Upright phones keep the speed panel under the lap counter, so messages start below it. */
-@media (max-width: 600px) and (orientation: portrait) {
-  .is-touch .count, .is-touch .banner, .is-touch .wrong { top: max(34%, calc(var(--top) + 232px)); }
-}																							
 @media (prefers-reduced-motion: reduce) {
   #ui *, #ui *::before, #ui *::after { animation: none !important; transition: none !important; }
   .rush { display: none; }
@@ -516,4 +503,37 @@ kbd { color: #eaf5ff; background: #18283a; border: 1px solid #607489; border-bot
   #ui .race-intro { margin: 5px 0 10px; font-size: 14px; }
   .race-strip { padding-top: 8px; padding-bottom: 8px; }
   .launch, .guide-button { min-height: 42px; }
+}
+
+.race-timing { display: contents; }
+@media (max-width: 600px), (max-height: 560px) and (orientation: landscape) {
+  .standing .place {
+    width: max-content; align-items: center; gap: 5px; padding: 3px 7px;
+    border-radius: 7px; background: rgba(7,17,29,.9);
+  }
+  .standing .place b { font-size: 36px; line-height: 1; }
+  .standing .place span { padding: 0; }
+  .standing .place i { font-size: 15px; }
+  .standing .place small { font-size: 11px; margin-top: 2px; }
+  .race-timing {
+    position: absolute; top: var(--top); left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    width: min(190px, 38vw); pointer-events: none;
+  }
+  .race-timing > * { position: static; transform: none; max-width: 100%; }
+  .race-timing:has(.show) .splits { display: none; }
+  .race-timing .banner, .race-timing .count, .race-timing .wrong {
+    width: fit-content; padding: 4px 8px; border-radius: 6px; animation: none;
+  }
+  .race-timing .banner, .race-timing .count { background: rgba(7,17,29,.94); }
+  .race-timing .banner::after { display: none; }
+  .race-timing .banner b { font-size: 14px; }
+  .race-timing .banner span { display: block; font-size: 12px; line-height: 1.2; }
+  .race-timing .wrong { gap: 5px; font-size: 15px; }
+  .race-timing .wrong svg { width: 18px; height: 18px; }
+  .race-timing .count { flex-direction: row; gap: 6px; }
+  .race-timing .lights { padding: 0; gap: 3px; border: 0; }
+  .race-timing .lights i { width: 10px; height: 10px; border-width: 1px; }
+  .race-timing .count b { font-size: 18px; }
+  .race-timing :is(.count, .wrong).show ~ .banner { display: none; }
 }
