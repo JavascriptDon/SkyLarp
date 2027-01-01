@@ -20,15 +20,27 @@ const TEMPLATE = `
 <section class="menu" data-ref="menu" aria-label="Main menu">
   <div class="poster">
     <header class="poster-head">
-      <span class="club"><i class="planet-mark" aria-hidden="true"></i>SKYLARP Motorsport</span>
+      <span class="club"><svg viewBox="0 0 48 40" aria-hidden="true"><circle cx="24" cy="20" r="15" fill="currentColor"/><ellipse cx="24" cy="20" rx="24" ry="6" transform="rotate(-27 24 20)" fill="none" stroke="#091328" stroke-width="4"/><ellipse cx="24" cy="20" rx="24" ry="6" transform="rotate(-27 24 20)" fill="none" stroke="#60efff" stroke-width="2"/></svg>SKYLARP Motorsport</span>
       <button type="button" class="round sound" data-ref="menuSound"></button>
     </header>
     <div class="poster-copy">
       <div class="series"><i aria-hidden="true"></i> Orbital Grand Prix</div>
-      <h1>SKYLARP</h1>
+      <h1 aria-label="SKYLARP">
+        <svg viewBox="0 0 496 78" aria-hidden="true" fill="currentColor" fill-rule="evenodd">
+          <g transform="translate(19 2) skewX(-14)">
+            <path d="M63 0H12L1 11V34L10 43H43V56H0V73H51L63 61V37L54 28H21V17H63Z"/>
+            <path d="M69 0H90V28H98L115 0H138L114 36L137 73H113L98 45H90V73H69Z"/>
+            <path d="M140 0H163L175 28L188 0H210L185 47V73H164V47Z"/>
+            <path fill="var(--race-orange)" d="M214 0H235V55H263L257 73H214Z"/>
+            <path fill="var(--race-orange)" d="M263 73L286 0H319L341 73H319L316 60H288L284 73ZM292 44H311L304 17H300Z"/>
+            <path fill="var(--race-orange)" d="M345 0H396L407 11V38L397 48L411 73H388L376 50H366V73H345ZM366 17V34H386V17Z"/>
+            <path fill="var(--race-orange)" d="M416 0H465L476 11V41L465 52H437V73H416ZM437 17V35H455V17Z"/>
+          </g>
+        </svg>
+      </h1>
       <p class="race-intro" data-ref="intro"></p>
       <div class="launch-actions">
-        <button type="button" class="launch" data-ref="start">Start race <span aria-hidden="true">→</span></button>
+        <button type="button" class="launch" data-ref="start">Start race <svg viewBox="0 0 26 20" aria-hidden="true"><path fill="currentColor" d="M0 1h7l7 9-7 9H0l7-9zm11 0h7l7 9-7 9h-7l7-9z"/></svg></button>
         <button type="button" class="guide-button" data-ref="toggle" aria-haspopup="dialog" aria-controls="controls">Controls</button>
       </div>
     </div>

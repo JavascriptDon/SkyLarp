@@ -1,89 +1,88 @@
 ﻿import * as THREE from 'three';
-import { SUN } from './sky.js';
-import { instances, merge, paint, put, rng } from './util.js';
+import { clock, instances, merge, paint, put, rng } from './util.js';
 
 const TAU = Math.PI * 2;
-const planetVertex = `
-  varying vec3 local;
-  varying vec3 world;
-  void main() {
-    local = position;
-    vec4 p = modelMatrix * vec4(position, 1.0);
-    world = p.xyz;
-    gl_Position = projectionMatrix * viewMatrix * p;
-  }`;
-const finishColor = `
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`;
 
-// Work in planet radii. Both surfaces use the same sun vector for the ring shadow.
-function ringedPlanet() {
-  const planet = new THREE.Group();
-  planet.position.set(-465, 125, -432);
-  planet.rotation.set(0.16, 0.17, -0.31);
-  planet.scale.setScalar(149);
-  const light = SUN.clone().applyQuaternion(planet.quaternion.clone().invert());
-  const uniforms = { sun: { value: light }, worldSun: { value: SUN } };
-  const globe = new THREE.ShaderMaterial({
-    uniforms, vertexShader: planetVertex,
-    fragmentShader: `
-      uniform mat4 modelMatrix;
-      varying vec3 local, world;
-      uniform vec3 sun, worldSun;
-      float hash(vec3 p) {
-        p = fract(p*.3183099+.1)*17.;
-        return fract(p.x*p.y*p.z*(p.x+p.y+p.z));
-      }
-      float noise(vec3 p) {
-        vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-        return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),
-                       mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
-                   mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),
-                       mix(hash(i+vec3(0,1,1)),hash(i+1.),f.x),f.y),f.z);
-      }
+// Integrate the illuminated plasma inside each nozzle's local bounding box.
+// Using the entry surface for depth testing keeps the source visible directly
+// under its casing while opaque objects in front of it block the entire ray.
+function enginePlume() {
+  return new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    uniforms: { time: clock },
+    vertexShader: `
+      varying vec3 entry, eye;
       void main() {
-        vec3 n=normalize(local);
-        float turbulence=noise(n*9.)*.56+noise(n*26.)*.28+noise(n*75.)*.12;
-        float lat=n.y+turbulence*.034;
-        float cloud=.5+.5*sin(lat*32.+2.9*sin(lat*11.)+turbulence*2.5);
-        float ribbons=.5+.5*sin(lat*151.+turbulence*5.);
-        vec3 pigment=mix(vec3(.245,.185,.145),vec3(.83,.69,.51),.67*cloud+.33*ribbons);
-        pigment+=.055*noise(n*210.);
-        float plane=-n.y/sun.y;
-        float r=length((n+sun*plane).xz);
-        float rings=step(0.,plane)*smoothstep(1.26,1.32,r)*(1.-smoothstep(2.04,2.10,r));
-        float daylight=smoothstep(-.10,.92,dot(n,sun));
-        vec3 eye=normalize(cameraPosition-world);
-        vec3 normalWorld=normalize(mat3(modelMatrix)*n);
-        float limb=pow(1.-max(0.,dot(normalWorld,eye)),4.);
-        vec3 color=pigment*(vec3(.021,.034,.056)+daylight*vec3(1.12,1.04,.93)*(1.-.65*rings));
-        color+=limb*vec3(.24,.35,.46)*smoothstep(-.25,.35,dot(normalWorld,worldSun));
-        gl_FragColor=vec4(color,1.);
-      ` + finishColor,
-  });
-  planet.add(new THREE.Mesh(new THREE.SphereGeometry(1, 112, 80), globe));
-  const rings = new THREE.ShaderMaterial({
-    uniforms, vertexShader: planetVertex, side: THREE.DoubleSide, transparent: true, depthWrite: false,
+        entry = position;
+        eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
     fragmentShader: `
-      varying vec3 local, world; uniform vec3 sun;
+      uniform float time;
+      varying vec3 entry, eye;
       void main() {
-        float r=length(local.xz);
-        float pixel=fwidth(r);
-        float grain=.48+.19*sin(r*193.)*exp(-pixel*125.)
-                       +.14*sin(r*421.)*exp(-pixel*280.)
-                       +.1*sin(r*715.)*exp(-pixel*470.);
-        float cassini=smoothstep(.009,.024,abs(r-1.82));
-        float density=smoothstep(1.27,1.50,r)*(1.-smoothstep(1.95,2.08,r))*cassini;
-        float toSun=dot(-local,sun);
-        float dist=length(local+sun*max(0.,toSun));
-        float eclipse=mix(1.,smoothstep(.96,1.045,dist),step(0.,toSun));
-        vec3 col=mix(vec3(.25,.21,.18),vec3(.85,.73,.55),grain)*mix(.07,1.,eclipse);
-        gl_FragColor=vec4(col,density*(.4+.6*grain));
-      ` + finishColor,
-  });
-  planet.add(new THREE.Mesh(new THREE.RingGeometry(1.27, 2.08, 160).rotateX(Math.PI / 2), rings));
-  return planet;
+        vec3 dir = normalize(entry-eye);
+        vec3 end = (vec3(1.) - sign(dir)*entry)/max(abs(dir), vec3(.0001));
+        float stride = min(end.x,min(end.y,end.z))/12.;
+        float energy = 0.;
+        for (int i=0; i<12; i++) {
+          vec3 p = entry + dir*(float(i)+.5)*stride;
+          float h = .5-.5*p.y;
+          float falloff = (1.-h)*(1.-h);
+          float spread = .19+h*.43+.023*sin(45.*h-time*4.);
+          float density = exp(-dot(p.xz,p.xz)/(spread*spread));
+          energy += density * falloff * stride;
+        }
+        vec3 plasma = vec3(.035,.64,1.96)*energy + vec3(2.,4.,7.)*energy*energy;
+        gl_FragColor = vec4(plasma,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+}
+
+// A paired habitat wheel, with alternating pressure modules and radiator fins.
+function relay() {
+  const station = new THREE.Group(), shell = [], lights = [];
+  const pearl = '#c9dbec', graphite = '#364257', orange = '#ec722f';
+  const cyan = new THREE.Color(.21, 2.4, 4.8), amber = new THREE.Color(4.8, .9, .16);
+  const core = (radius, bottom, height, y, color) => {
+    const geo = new THREE.CylinderGeometry(radius, bottom, height, 24).translate(0,y,0);
+    (color === cyan || color === amber ? lights : shell).push(paint(geo, color));
+  };
+  core(1.8,3.1,23,0,graphite);
+  core(3.5,2,4.6,9,pearl);
+  core(2.5,3.5,1.1,11.7,graphite);
+  core(.24,.53,7,15.7,pearl);
+  core(.38,.38,.75,19.4,amber);
+  core(4,2.6,5,-7,pearl);
+  core(3.2,3.85,2,-11,graphite);
+  core(3.8,3.8,.43,-11.7,orange);
+  core(3.17,3.17,.42,-12,cyan);
+  for (const y of [-2,1.8,10.2]) core(y > 8 ? 3.41 : 2.7,y > 8 ? 3.41 : 2.7,.42,y,cyan);
+  for (const r of [12,19]) {
+    shell.push(paint(new THREE.TorusGeometry(r,1.08,8,72).rotateX(Math.PI/2),graphite));
+    lights.push(paint(new THREE.TorusGeometry(r+.91,.16,6,72).rotateX(Math.PI/2).translate(0,-.7,0),cyan));
+    for (let i=0; i<32; i++) {
+      const a = TAU*i/32;
+      const pod = new THREE.BoxGeometry(5.5*r/32,1.7,2.8).translate(0,.8,r).rotateY(a);
+      shell.push(paint(pod,i%8 === 0 ? orange : pearl));
+      if (i%4 === 0 && r === 19) {
+        shell.push(paint(new THREE.BoxGeometry(1.4,1.05,r).translate(0,0,r*.5).rotateY(a),graphite));
+        shell.push(paint(new THREE.BoxGeometry(1.28,3.8,3.3).translate(0,0,r).rotateY(a),orange));
+        lights.push(paint(new THREE.BoxGeometry(1.32,.6,.72).translate(0,0,r+1.6).rotateY(a),amber));
+      }
+    }
+  }
+  const plume = enginePlume();
+  plume.scale.set(8,15,8);
+  plume.position.y = -27;
+  station.add(
+    new THREE.Mesh(merge(shell), new THREE.MeshStandardMaterial({ vertexColors:true, metalness:.54, roughness:.41 })),
+    new THREE.Mesh(merge(lights), new THREE.MeshBasicMaterial({ vertexColors:true })),
+    plume,
+  );
+  return station;
 }
 
 function accelerator() {
@@ -92,13 +91,13 @@ function accelerator() {
     const a = TAU * i / 24;
     const x = 3.52 * Math.cos(a), y = 3.52 * Math.sin(a);
     pieces.push(paint(put(new THREE.BoxGeometry(0.69, 0.35, 0.58), x, y, 0, 0, 0, a + Math.PI / 2),
-      i % 6 === 0 ? '#a97940' : '#657078'));
+      i % 6 === 0 ? '#ff7f35' : '#46566d'));
   }
-  for (const z of [-0.29, 0.29]) pieces.push(paint(new THREE.TorusGeometry(3.42, 0.095, 8, 96).translate(0, 0, z), '#a8acae'));
+  for (const z of [-0.29, 0.29]) pieces.push(paint(new THREE.TorusGeometry(3.42, 0.095, 8, 96).translate(0, 0, z), '#c6dfed'));
   const shell = new THREE.Mesh(merge(pieces), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.72, roughness: 0.39 }));
   shell.castShadow = true;
-  group.add(shell, new THREE.Mesh(new THREE.TorusGeometry(3.27, 0.037, 8, 96),
-    new THREE.MeshStandardMaterial({ color: '#c9edff', emissive: '#c9edff', emissiveIntensity: 2.8 })));
+  group.add(shell, new THREE.Mesh(new THREE.TorusGeometry(3.27, 0.065, 8, 96),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(.16, 2.7, 5.1) })));
   return group;
 }
 
@@ -123,7 +122,19 @@ function asteroid() {
 
 export function createScenery(track) {
   const group = new THREE.Group();
-  group.add(ringedPlanet());
+  const wheel = relay();
+  const relays = [
+    [-68,65,track.id === 'velocity' ? 325 : 193,1.6,-.29],
+    [80,93,track.id === 'velocity' ? -445 : -374,2.2,.39],
+    [track.id === 'velocity' ? 363 : 272,41,31,1.1,-.19],
+  ].map(([x,y,z,size,roll]) => {
+    const object = wheel.clone();
+    object.position.set(x,y,z);
+    object.scale.setScalar(size);
+    object.rotation.set(-.19,0,roll,'ZXY');
+    group.add(object);
+    return object;
+  });
   const hoop = accelerator();
   const gates = track.hoops.map(() => hoop.clone());
   group.add(...gates);
@@ -140,11 +151,6 @@ export function createScenery(track) {
     }
     group.add(instances(rock, basalt, spires, { cast: true, receive: true }));
   }
-  const moon = new THREE.Mesh(rock, basalt);
-  moon.position.set(-108, 138, 717);
-  moon.scale.set(62, 59, 67);
-  group.add(moon);
-
   // A rotating mass driver marks the inside of the spiral from the opposite side of the lap.
   const station = hoop.clone();
   const center = track.pointAt(track.mark(200, -224), 0);
@@ -160,8 +166,13 @@ export function createScenery(track) {
     for (let i = 0; i < 195; i++) {
       const a = random() * TAU, r = 355 + random() * 200;
       const size = 0.9 + random() ** 3 * 10;
-      belt.push({ x: 45 + Math.cos(a) * r, y: -65 + 74 * Math.sin(a + 0.8) + random() * 48,
-        z: Math.sin(a) * r, sx: size, sy: size * (0.55 + random() * 0.5), sz: size * 1.27,
+      const x = 45 + Math.cos(a) * r, z = Math.sin(a) * r;
+      // The long course runs through the inner edge of the belt. Leave
+      // room for banked lanes, high jumps and the orbiting finish camera.
+      const clearance = 34 + 1.6 * size;
+      if (track.samples.some(p => (x-p.x)**2 + (z-p.z)**2 < clearance**2)) continue;
+      belt.push({ x, y: -65 + 74 * Math.sin(a + 0.8) + random() * 48,
+        z, sx: size, sy: size * (0.55 + random() * 0.5), sz: size * 1.27,
         rx: random() * 5, rz: random() * 6, color: ['#948a7d', '#83909a', '#b2aea3'][i % 3] });
     }
     if (beltMesh) { group.remove(beltMesh); beltMesh.dispose(); }
@@ -175,5 +186,11 @@ export function createScenery(track) {
     });
   }
   shuffle(1);
-  return { group, shuffle, update(t) { station.rotation.z = -0.25 + t * 0.03; } };
+  return {
+    group, shuffle,
+    update(t) {
+      station.rotation.z = -0.25 + t * 0.03;
+      for (const relay of relays) relay.rotation.y = t * .043;
+    },
+  };
 }

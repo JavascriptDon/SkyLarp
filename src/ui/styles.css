@@ -418,53 +418,50 @@ kbd { color: #eaf5ff; background: #18283a; border: 1px solid #607489; border-bot
 :root {
   --display: 'Arial', 'Helvetica Neue', sans-serif;
   --body: 'Segoe UI', Arial, sans-serif;
-  --sun: #d9ad71;
-  --sea: #b4c5ce;
-  --cream: #f0f1eb;
-  --ink: #14191c;
+  --race-orange: #ff582d;
+  --sun: #ffaf45;
+  --sea: #57edff;
+  --cream: #f6f9ff;
+  --ink: #0c1422;
+  --coral: var(--race-orange);
 }
 .menu { padding: 0; color: var(--cream); background: transparent; }
-[data-state='menu'] .menu { display: grid; grid-template-rows: minmax(420px, 1fr) auto; }
+[data-state='menu'] .menu { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(420px, 1fr) auto; }
 .poster {
   position: relative; display: flex; align-items: center; isolation: isolate;
   padding: 90px max(5vw, var(--edge)) 44px;
   background: transparent;
 }
-.poster::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(9,13,16,.94), rgba(9,13,16,.77) 24%, rgba(9,13,16,.18) 51%, transparent 70%), linear-gradient(0deg, rgba(8,12,14,.6), transparent 28%); }
+.poster::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 57% 58% at 6% 49%, #020819d9, #040b1d94 58%, transparent 87%), linear-gradient(90deg, #020817d4, transparent 56%), linear-gradient(0deg, #03081594, transparent 23%); }
 .poster-head { position: absolute; top: max(24px, var(--top)); left: max(5vw, var(--edge)); right: max(4vw, var(--edge)); display: flex; align-items: center; justify-content: space-between; }
 .club, .series, .race-strip small { font: 600 11px/1.25 Consolas, monospace; letter-spacing: .18em; text-transform: uppercase; }
 .club { display: flex; align-items: center; gap: 14px; color: #e1e5e4; }
-.planet-mark { position: relative; display: inline-block; width: 28px; height: 28px; border-radius: 50%; background: #c5c9c6; transform: rotate(-23deg); }
-.planet-mark::after { content: ''; position: absolute; width: 39px; height: 8px; left: -8px; top: 10px; border: 2px solid #d4ae79; border-radius: 50%; box-shadow: 0 2px #102530; }
+.club svg { width: 42px; }
 .poster-head .round { width: 42px; height: 42px; padding: 10px; border-color: #eee4c887; color: var(--cream); }
-.poster-copy { width: min(45%, 630px); }
-.series { display: flex; align-items: center; gap: 12px; color: #cab192; }
+.poster-copy { width: min(45%, 720px); min-width: 0; }
+.series { display: flex; align-items: center; gap: 12px; color: var(--sea); font-size: clamp(12px, 1vw, 17px); }
 .series i { background: repeating-conic-gradient(currentColor 0 25%, transparent 0 50%) 0 0 / 8px 8px; transform: skewX(-14deg); }
 .series i { width: 31px; height: 12px; }
-.poster h1 {
-  font-family: var(--display); font-size: clamp(66px, 6.8vw, 126px);
-  font-weight: 650; line-height: .84; letter-spacing: -.08em;
-  color: #eeefec; padding: .16em 0 .15em;
-}
-.poster h1 strong { display: block; font: inherit; color: #eeefec; }
+.poster h1 { padding: 18px 0 9px; filter: drop-shadow(0 5px 18px #03091e80); }
+.poster h1 svg { width: 100%; }
 #ui .race-intro { color: #c5cacc; font-size: clamp(15px, 1.2vw, 19px); line-height: 1.55; max-width: 34ch; margin: 12px 0 26px; text-wrap: pretty; text-shadow: 0 1px 6px #07171e; }
 .launch-actions { display: flex; align-items: center; gap: 12px; }
 .launch, .guide-button, .guide-close { cursor: pointer; font-family: var(--body); font-weight: 800; color: var(--cream); }
-.launch, .guide-button { min-height: 50px; padding: 0 23px; border-radius: 3px; font-size: 15px; }
-.launch { display: flex; align-items: center; gap: 24px; color: #13191c; background: #ddba88; border: 1px solid #d9bb96; box-shadow: none; }
-.launch span { font-size: 23px; }
-.guide-button { background: #171c20bf; border: 1px solid #b8c0c25c; }
-.launch:hover { background: #ede1cf; }
+.launch, .guide-button { min-height: 52px; padding: 0 clamp(14px, 1.75vw, 32px); border-radius: 4px; font-size: 15px; }
+.launch { display: flex; align-items: center; gap: 24px; color: #080d1c; background: var(--race-orange); border: 0; }
+.launch svg { width: 22px; }
+.guide-button { background: #0d172abf; border: 1px solid #c1d7ff66; }
+.launch:hover { background: #ff8055; }
 .guide-button:hover { background: #243a40; }
 .launch:active, .guide-button:active { transform: translateY(2px); }
-.race-strip { display: flex; gap: clamp(28px, 6vw, 100px); align-items: center; padding: 18px max(5vw, var(--edge)) max(18px, env(safe-area-inset-bottom)); background: rgba(14,18,21,.94); border-top: 1px solid #787e7d55; }
+.race-strip { display: flex; gap: clamp(28px, 6vw, 100px); align-items: center; padding: 18px max(5vw, var(--edge)) max(18px, env(safe-area-inset-bottom)); background: #060d1af5; border-top: 1px solid #92b8ee40; }
 .race-strip div { display: grid; gap: 4px; }
-.race-strip small { font-size: 9px; color: #a5a9a7; }
+.race-strip small { font-size: 10px; color: #9fb5cf; }
 .race-strip b { font-size: 17px; font-weight: 700; }
-.course-switch { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 2px 12px; cursor: pointer; border: 1px solid #787e7d77; border-radius: 4px; background: #171c20; color: #ddba88; font-size: 21px; touch-action: manipulation; }
-.course-switch:hover, .course-switch:focus-visible { border-color: #ddba88; }
+.course-switch { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 2px 12px; cursor: pointer; border: 1px solid #92b8ee55; border-radius: 4px; background: #101c30; color: var(--sea); font-size: 21px; touch-action: manipulation; }
+.course-switch:hover, .course-switch:focus-visible { border-color: var(--sea); }
 .course-count { font-size: 12px; font-weight: 700; }
-.course-outline { width: 62px; height: 38px; fill: none; stroke: #cdc7bc; stroke-width: 8; transform: rotate(62deg); }
+.course-outline { width: 62px; height: 38px; fill: none; stroke: #e5f5ff; stroke-width: 12; transform: rotate(62deg); }
 .pilot-guide { width: min(450px, 92vw); max-height: 85dvh; overflow: auto; padding: 25px; border: 1px solid #a4c6bd; border-top: 5px solid #ffb578; border-radius: 8px; background: #1b2226; color: var(--cream); }
 .pilot-guide::backdrop { background: #04141cba; backdrop-filter: blur(5px); }
 .pilot-guide header { display: flex; align-items: center; justify-content: space-between; }
@@ -474,33 +471,35 @@ kbd { color: #eaf5ff; background: #18283a; border: 1px solid #607489; border-bot
 .pilot-guide dt { width: 100px; display: flex; gap: 4px; }
 .pilot-guide dd { font-size: 15px; }
 #ui .pilot-guide p { color: #cfdbd5; font-size: 14px; line-height: 1.5; margin-top: 9px; }
-.button.primary, .pedals .go { background: #ddba88; color: #10242d; }
+.button.primary, .pedals .go { background: var(--race-orange); color: #080d1c; }
 .place b, .speed b, .lap b, .card h2, .count b { font-weight: 900; }
 .webgl-missing { z-index: 2; color: #10242d; }
 @media (min-aspect-ratio: 22/10) { .poster { background-position: 50% 48%; } }
 @media (max-width: 690px) and (orientation: portrait) {
   [data-state='menu'] .menu { grid-template-rows: minmax(555px, 1fr) auto; }
   .poster { align-items: flex-end; padding: 0 24px 24px; background-size: auto 69%; background-position: 72% 0; }
-  .poster::before { background: linear-gradient(0deg, #0c1115f2 0 22%, #0c1115aa 38%, transparent 62%); }
+  .poster::before { background: linear-gradient(0deg, #050c19fa 0 22%, #050c19aa 38%, transparent 62%), linear-gradient(#03091ca8, transparent 16%); }
   .poster-head { top: max(16px, var(--top)); left: 24px; right: 20px; }
   .club { font-size: 9px; text-shadow: 1px 1px 4px #06161a; }
   .poster-copy { width: 100%; }
-  .poster h1 { font-size: clamp(54px, 13vw, 91px); line-height: .87; }
-  .poster h1 strong { display: inline; }
+  .poster h1 { width: min(100%, 410px); padding: 10px 0 5px; }
   #ui .race-intro { margin: 6px 0 14px; font-size: 15px; max-width: 40ch; }
-  .race-strip { justify-content: space-between; gap: 12px; padding: 14px 24px max(14px, env(safe-area-inset-bottom)); }
+  .race-strip { justify-content: space-between; gap: 8px; padding: 14px 14px max(14px, env(safe-area-inset-bottom)); }
   .race-strip b { font-size: 14px; }
-  .race-strip { gap: 8px; padding-inline: 14px; }
+  .race-strip small { font-size: 9px; letter-spacing: .1em; }
   .course-switch { padding: 0 6px; gap: 0; }
   .course-outline { width: 36px; height: 30px; }
+}
+@media (max-width: 374px) {
+  .race-strip div:nth-child(3) { display: none; }
+  .launch { gap: 12px; }
 }
 @media (max-height: 560px) and (orientation: landscape) {
   [data-state='menu'] .menu { grid-template-rows: minmax(250px, 1fr) auto; }
   .poster { padding: 52px 5vw 16px; }
   .poster-head { top: 10px; }
   .poster-copy { width: 51%; }
-  .poster h1 { font-size: clamp(48px, 10.5vh, 68px); }
-  .poster h1 strong { display: inline; }
+  .poster h1 { width: min(100%, 80vh); padding: 9px 0 4px; }
   #ui .race-intro { margin: 5px 0 10px; font-size: 14px; }
   .race-strip { padding-top: 8px; padding-bottom: 8px; }
   .launch, .guide-button { min-height: 42px; }

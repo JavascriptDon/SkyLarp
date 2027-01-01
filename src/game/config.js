@@ -30,10 +30,10 @@ export const SURFACES = {
 export const MEGA_JUMP = { rampLength: 16, rampHeight: 3.2, minSpeed: (PHYSICS.maxSpeed + PHYSICS.boostSpeed) / 2 };
 
 export const RACERS = [
-  { name: 'You', color: '#be5b32', accent: '#d8d6c9' },
-  { name: 'Captain Crouton', color: '#873a32', accent: '#bdb7a2' },
-  { name: 'Miso', color: '#ac8a50', accent: '#dfd5c3' },
-  { name: 'Doctor Dill', color: '#426c69', accent: '#c1cebf' },
-  { name: 'Plum Pluto', color: '#535e79', accent: '#b9c3d1' },
-  { name: 'Pocket Comet', color: '#698591', accent: '#e1e4db' },
+  { name: 'You', color: '#ff421c', accent: '#48f4ff' },
+  { name: 'Captain Crouton', color: '#ffc02b', accent: '#ff6334' },
+  { name: 'Miso', color: '#f02589', accent: '#ffe475' },
+  { name: 'Doctor Dill', color: '#12c987', accent: '#d2ff4a' },
+  { name: 'Plum Pluto', color: '#9145ff', accent: '#ff68ce' },
+  { name: 'Pocket Comet', color: '#1366e5', accent: '#63ffda' },
 ];

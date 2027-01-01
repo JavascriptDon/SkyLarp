@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { createCircuit } from './circuit.js';
 import { createEffects, createItems } from './effects.js';
+import { createFinish } from './finish.js';
+import { createReflection } from './reflection.js';
 import { createHazards } from './hazards.js';
 import { createGhostKart, createKarts } from './karts.js';
 import { createScenery } from './scenery.js';
@@ -18,8 +20,10 @@ export function createWorld(track, renderer = null) {
   const hazards = createHazards(track);
   const effects = createEffects();
   const items = createItems(track);
-  scene.add(hazards.group, circuit.group, scenery.group, karts.group, ghost.group, items.group, effects.group);
-  return { scene, sky, circuit, scenery, hazards, karts, ghost, effects, items };
+  const raceObjects = new THREE.Group();
+  raceObjects.add(hazards.group, scenery.group, ghost.group, items.group, effects.group);
+  scene.add(circuit.group, karts.group, raceObjects);
+  return { scene, sky, raceObjects, circuit, scenery, hazards, karts, ghost, effects, items };
 }
 
 export function createCameraRig(track) {
@@ -107,20 +111,16 @@ export function createCameraRig(track) {
     update(game, kart, dt, size) {
       if (game.state === 'menu') {
         camera.up.set(0, 1, 0);
-        const phase = Math.sin(clock.value * 0.12) * 0.065;
-        const openingStraight = track.id === 'velocity';
-        const yaw = kart.heading + (openingStraight ? 2.8 : 0.75) + phase;
-        const wide = size.w > size.h;
-        const radius = openingStraight ? 9 : wide ? 5.75 : 7.3;
-        camera.position.set(kart.x + Math.sin(yaw) * radius, kart.y + (openingStraight ? 3.1 : 1.22), kart.z + Math.cos(yaw) * radius);
-        look.set(kart.x, kart.y + (wide ? 1.25 : 1.65), kart.z);
-        if (track.loop) {
-          camera.position.set(99, 28, -24);
-          look.set(14, 20, 49);
-        }
+        const phase = Math.sin(clock.value * 0.12) * 0.047;
+        const yaw = kart.heading + 0.76 + phase;
+        const aspect = size.w / size.h;
+        const wide = size.w > 690 || aspect > 1;
+        const radius = wide ? Math.max(5.8, 9.7 / aspect) : 6.65;
+        camera.position.set(kart.x + Math.sin(yaw) * radius, kart.y + 1.63, kart.z + Math.cos(yaw) * radius);
+        look.set(kart.x, kart.y + 1, kart.z);
         camera.lookAt(look);
-        fov = wide ? 45 : 59;
-        camera.setViewOffset(size.w, size.h, wide ? -size.w * 0.21 : 0, wide ? 0 : size.h * 0.14, size.w, size.h);
+        fov = wide ? 45 : Math.max(52, 2 * Math.atan(.43 / aspect) * 180 / Math.PI);
+        camera.setViewOffset(size.w, size.h, wide ? -size.w * .205 : -size.w * .02, size.h * (wide ? .02 : .16), size.w, size.h);
       } else {
         if (camera.view?.enabled) camera.clearViewOffset();
         if (game.state === 'finished') celebrate(kart, dt, size);
@@ -136,7 +136,7 @@ export function createCameraRig(track) {
 export function createView(canvas, track) {
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
   } catch {
     const note = document.createElement('p');
     note.className = 'webgl-missing';
@@ -154,6 +154,9 @@ export function createView(canvas, track) {
 
   let world = createWorld(track, renderer);
   let rig = createCameraRig(track);
+  let reflection = createReflection(renderer, world, track);
+  const finish = createFinish(renderer);
+  const pixels = new THREE.Vector2();
   const size = { w: 1, h: 1 };
   const focus = new THREE.Vector3();
   const maxRatio = Math.min(window.devicePixelRatio || 1, 1.75);
@@ -166,8 +169,12 @@ export function createView(canvas, track) {
   function resize() {
     size.w = Math.max(1, canvas.clientWidth || window.innerWidth);
     size.h = Math.max(1, canvas.clientHeight || window.innerHeight);
-    renderer.setPixelRatio(ratio);
+    // Cap the multisampled HDR buffer on high-DPI and ultra-wide displays.
+    renderer.setPixelRatio(Math.min(ratio, Math.sqrt(3_200_000 / (size.w * size.h))));
     renderer.setSize(size.w, size.h, false);
+    renderer.getDrawingBufferSize(pixels);
+    reflection.resize(pixels.x, pixels.y);
+    finish.resize(pixels.x, pixels.y);
     rig.camera.aspect = size.w / size.h;
     rig.camera.updateProjectionMatrix();
   }
@@ -183,23 +190,27 @@ export function createView(canvas, track) {
   }
 
   function disposeWorld() {
+    reflection.dispose();
+    const resources = new Set(world.items.resources);
     world.scene.traverse((o) => {
-      o.geometry?.dispose();
+      if (o.geometry) resources.add(o.geometry);
       for (const m of [o.material].flat()) {
         if (!m) continue;
-        for (const texture of new Set([m.map, m.bumpMap, m.roughnessMap])) texture?.dispose();
-        m.dispose();
+        for (const value of Object.values(m)) if (value?.isTexture) resources.add(value);
+        resources.add(m);
       }
       if (o.isInstancedMesh) o.dispose();
       o.shadow?.dispose?.();
     });
-    for (const r of world.items.resources) r.dispose();
+    for (const r of resources) r.dispose();
     world.sky.dispose();
   }
   return {
     setTrack(next) {
       disposeWorld();
       world = createWorld(next, renderer);
+      reflection = createReflection(renderer, world, next);
+      reflection.resize(pixels.x, pixels.y);
       rig = createCameraRig(next);
       rig.camera.aspect = size.w / size.h;
       seed = null;
@@ -215,25 +226,31 @@ export function createView(canvas, track) {
       previous = game.state;
 
       const still = paused ? 0 : dt;
-      world.karts.update(karts, still, game.state === 'racing');
-      world.ghost.update(game.ghost, player, still);
-      world.items.update(game.items, still);
-      world.effects.update(game, world.karts.models, still);
+      const menu = game.state === 'menu';
+      world.raceObjects.visible = !menu;
+      world.karts.update(menu ? [player] : karts, still, game.state === 'racing');
       world.circuit.update(game);
-      world.hazards.update(game);
-      world.scenery.update(clock.value);
+      if (!menu) {
+        world.ghost.update(game.ghost, player, still);
+        world.items.update(game.items, still);
+        world.effects.update(game, world.karts.models, still);
+        world.hazards.update(game);
+        world.scenery.update(clock.value);
+      }
       rig.update(game, player, dt, size);
 
       const { camera } = rig;
       focus.set(player.x + Math.sin(player.heading) * 22, player.y, player.z + Math.cos(player.heading) * 22);
       world.sky.update(focus, camera);
-      world.effects.setScale((size.h * ratio * 0.5) / Math.tan((camera.fov * Math.PI) / 360));
-      renderer.render(world.scene, camera);
+      world.effects.setScale((pixels.y * 0.5) / Math.tan((camera.fov * Math.PI) / 360));
+      reflection.render(camera, player);
+      finish.render(world.scene, camera, game, dt);
       adapt(dt);
     },
     resize,
     dispose() {
       disposeWorld();
+      finish.dispose();
       renderer.dispose();
     },
   };

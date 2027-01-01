@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PALETTE as P, clock, glowTexture, limb, merge, paint, put } from './util.js';
+import { PALETTE as P, clock, glowTexture, limb, merge, paint, put, rng } from './util.js';
 
 class Particles {
   constructor(max, additive, square = false) {
@@ -31,6 +31,7 @@ class Particles {
     Object.assign(this.live[i], { life, total: life, vx, vy, vz, size, grow, gravity, drag, alpha });
     this.pos.setXYZ(i, x, y, z);
     this.tmp.set(color);
+    if (this.points.material.blending === THREE.AdditiveBlending) this.tmp.multiplyScalar(2.6);
     this.color.setXYZW(i, this.tmp.r, this.tmp.g, this.tmp.b, alpha);
     this.size.setX(i, size);
   }
@@ -60,7 +61,9 @@ const TRAIL = 26;
 class Trail {
   constructor(color) {
     this.color = new THREE.Color(color);
-    this.points = Array.from({ length: TRAIL }, () => ({ l: [0, 0, 0], r: [0, 0, 0], rx: 1, rz: 0, power: 0 }));
+    this.points = Array.from({ length: TRAIL }, () => ({
+      center: new THREE.Vector3(), axle: new THREE.Vector3(), power: 0,
+    }));
     this.clock = 0;
     const g = new THREE.BufferGeometry();
     this.pos = new THREE.BufferAttribute(new Float32Array(TRAIL * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -73,54 +76,95 @@ class Trail {
     this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
+    this.clear();
   }
 
-  update(k, power, dt) {
+  clear() {
+    this.length = 0;
+    this.mesh.visible = false;
+  }
+
+  update(root, power, dt) {
     const head = this.points[0];
-    const jumped = Math.hypot(head.x - k.x, head.z - k.z) > 12;
+    if (head.center.distanceToSquared(root.position) > 14 ** 2) this.clear();
     this.clock += dt;
-    if (jumped) for (const p of this.points) p.power = 0;
-    if (this.clock > 1 / 60 || jumped) {
+    if (this.clock >= 1 / 60 || !this.length) {
       this.clock = 0;
       this.points.unshift(this.points.pop());
+      this.length = Math.min(TRAIL, this.length + 1);
+      this.mesh.geometry.setDrawRange(0, (this.length - 1) * 12);
     }
+    // Follow the local rear axle even on banked turns and inverted sections.
     const p = this.points[0];
-    const fx = Math.sin(k.heading);
-    const fz = Math.cos(k.heading);
-    Object.assign(p, { x: k.x, z: k.z, rx: -fz, rz: fx, power });
-    [p.l, p.r].forEach((q, i) => {
-      const o = i ? 0.95 : -0.95;
-      q[0] = k.x - fx * 1.1 - fz * o; q[1] = k.y + 0.12; q[2] = k.z - fz * 1.1 + fx * o;
-    });
+    p.center.set(0, .12, -1.1).applyQuaternion(root.quaternion).add(root.position);
+    p.axle.set(1, 0, 0).applyQuaternion(root.quaternion);
+    p.power = power;
     let any = false;
-    this.points.forEach((s, i) => {
+    for (let i = 0; i < this.length; i++) {
+      const s = this.points[i];
       if (s.power > 0.02) any = true;
       const fade = (1 - i / TRAIL) ** 1.5 * s.power;
       const w = 0.24 * (1 - (i / TRAIL) * 0.55);
-      [s.l, s.r].forEach((q, j) => {
-        for (const e of [0, 1]) {
+      for (let j = 0; j < 2; j++) {
+        for (let e = 0; e < 2; e++) {
           const v = i * 4 + j * 2 + e;
-          const d = e ? w : -w;
-          this.pos.setXYZ(v, q[0] + s.rx * d, q[1], q[2] + s.rz * d);
+          const d = (j ? .95 : -.95) + (e ? w : -w);
+          const { center, axle } = s;
+          this.pos.setXYZ(v, center.x + axle.x * d, center.y + axle.y * d, center.z + axle.z * d);
           this.col.setXYZ(v, this.color.r * fade, this.color.g * fade, this.color.b * fade);
         }
-      });
-    });
+      }
+    }
     this.mesh.visible = any;
     this.pos.needsUpdate = this.col.needsUpdate = true;
   }
 }
 
 const SPARKS = ['#ffc177', '#ffb15a', '#fff3c5'];
-const CONFETTI = [P.coral, P.sun, P.sea, P.pink, P.mint, P.cream];
+const CONFETTI = ['#ff6228', '#ffc14a', '#29cdff', '#ff4595', '#4affeb', '#f6fbff'];
 const rand = (v) => (Math.random() - 0.5) * 2 * v;
+
+// Particles in the slipstream. The bright leading edge recedes from the
+// camera's vanishing point as the kart accelerates through the cloud.
+function slipstream() {
+  const geometry = new THREE.BufferGeometry();
+  const seeds = [], colors = [];
+  const random = rng(146);
+  for (let i = 0; i < 100; i++) {
+    const a = random() * Math.PI * 2, r = 3 + random() * 8;
+    const x = r * Math.cos(a), y = 1.9 + r * Math.sin(a), z = random();
+    seeds.push(x, y, z, x, y, z);
+    colors.push(.44, 1.35, 1.9, .0, .0, .0);
+  }
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(seeds, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const mesh = new THREE.LineSegments(geometry, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, vertexColors: true, blending: THREE.AdditiveBlending,
+    uniforms: { time: clock, power: { value: 0 } },
+    vertexShader: `
+      uniform float time, power;
+      varying vec3 tint;
+      void main() {
+        float t = fract(position.z + time * 2.45);
+        float z = 33. - t * 40. + float(gl_VertexID % 2) * (1. + 3. * power);
+        tint = color * power * smoothstep(.0, .45, t);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, z, 1.);
+      }`,
+    fragmentShader: `
+      varying vec3 tint;
+      void main() { gl_FragColor = vec4(tint, 1.); }`,
+  }));
+  mesh.frustumCulled = false;
+  return mesh;
+}
 
 export function createEffects() {
   const group = new THREE.Group();
   const light = new Particles(700, true);
   const dust = new Particles(420, false);
   const paper = new Particles(420, false, true);
-  group.add(dust.points, paper.points, light.points);
+  const streaks = slipstream();
+  group.add(dust.points, paper.points, light.points, streaks);
   const trails = [];
   let budget = 0;
 
@@ -131,9 +175,16 @@ export function createEffects() {
   return {
     group,
     setScale(v) { light.scale.value = dust.scale.value = paper.scale.value = v; },
-    clear() { light.clear(); dust.clear(); paper.clear(); for (const t of trails) for (const p of t.points) p.power = 0; },
+    clear() { light.clear(); dust.clear(); paper.clear(); for (const trail of trails) trail.clear(); },
     update(game, models, dt) {
       const running = game.state === 'racing';
+      const player = game.player;
+      streaks.visible = running && (player.boosting || player.turbo > 0 || !!player.flight);
+      if (streaks.visible) {
+        streaks.position.copy(models[0].root.position);
+        streaks.quaternion.copy(models[0].root.quaternion);
+        streaks.material.uniforms.power.value = Math.min(1, Math.abs(player.speed) / 68);
+      }
       budget = Math.min(4, budget + dt * 75);
       const ticks = running ? Math.floor(budget) : 0;
       budget -= Math.floor(budget);
@@ -141,7 +192,7 @@ export function createEffects() {
         const m = models[i];
         if (!trails[i]) { trails[i] = new Trail(k.accent); group.add(trails[i].mesh); }
         const fast = k.boosting || k.turbo > 0;
-        trails[i].update(k, fast ? 0.3 : 0, dt);
+        trails[i].update(m.root, fast ? 0.68 : 0, dt);
         const yaw = m.root.rotation.y;
         const fx = Math.sin(yaw);
         const fz = Math.cos(yaw);
@@ -155,8 +206,6 @@ export function createEffects() {
             if (n % 2) dust.emit(wx, k.y + 0.2, wz, k.vx * 0.2 + rand(1), 0.8, k.vz * 0.2 + rand(1), '#ffffff', { life: 0.5, size: 0.5, grow: 1.2, alpha: 0.28, drag: 2 });
           }
           if (!k.airborne && !k.falling && (k.offroad || k.surface === 'ice') && Math.abs(k.speed) > 5) light.emit(wx, k.y + 0.15, wz, k.vx * 0.3 + rand(1.6), 1.2 + Math.random() * 2, k.vz * 0.3 + rand(1.6), k.surface === 'ice' ? '#c9f6ff' : CONFETTI[n % 6], { life: 0.5, size: 0.4, gravity: 3, drag: 1.5 });
-          // Speed streaks whip past the player.
-          if (k.isPlayer && (k.boosting || k.flight)) light.emit(k.x + k.vx * 0.25 + rand(7), k.y + 1 + rand(3), k.z + k.vz * 0.25 + rand(7), -k.vx * 0.4, 0, -k.vz * 0.4, n % 2 ? '#ffffff' : '#9ff6ff', { life: 0.25, size: 0.2 });
           if (fast) light.emit(k.x - fx * 2 - fz * side * 0.3, k.y + 0.6 + rand(0.1), k.z - fz * 2 + fx * side * 0.3, k.vx * 0.55 + rand(1.2), rand(1), k.vz * 0.55 + rand(1.2), n % 3 ? k.accent : '#fff3b0', { life: 0.3, size: 0.5, grow: -0.35 });
 		 // A golden comet tail for the mushroom leap.
           if (k.flight?.golden) for (let q = 0; q < 3; q++) light.emit(k.x + rand(1.1), k.y + 0.5 + rand(0.7), k.z + rand(1.1), rand(2), rand(2), rand(2), q ? '#ffd23f' : '#fff7c2', { life: 0.8, size: 0.75, grow: -0.6 });			 
