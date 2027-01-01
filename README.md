@@ -6,6 +6,8 @@ A browser-based 3D kart racer built with vanilla JavaScript and Three.js. Use th
 
 Each lap includes a jet run. Launch arrows automatically deploy the wings. Steer with A/D, the arrow keys or the touch controls to line up with the next cyan ring. Altitude and landing are automatic. Boost for speed or brake to buy time between rings. Each hit restores fuel and adds speed. Each miss slows the jet. A perfect six earns a landing turbo. The results show your total out of 18. Flight records are saved separately from older road-only runs.
 
+[!Gameplay](./SKYLARP_Gameplay_Trailer.mp4)
+
 Open **SkyLarp.html** directly to play offline. To rebuild it from source, run `npm run standalone`.
 
 - Three orbital circuits: Kepler Ring, Kepler Velocity, and Kepler Loop
