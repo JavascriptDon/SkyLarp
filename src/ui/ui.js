@@ -57,6 +57,7 @@ const TEMPLATE = `
     <header><h2 id="guide-title">Controls</h2><button type="button" class="guide-close" data-ref="closeGuide" aria-label="Close controls">×</button></header>
     <dl>${KEYS.map(([keys, label]) => `<div><dt>${keys.map((k) => `<kbd>${k}</kbd>`).join('')}</dt><dd>${label}</dd></div>`).join('')}</dl>
     <p>Release a charged drift for a mini-turbo. Hold boost after the fuel gate to clear the broken road. An active launch piston can send you over the causeway.</p>
+    <p>At the launch arrows your kart becomes a jet. Steer through six rings as you fly through the planet. Each hit adds speed. Miss a ring and you slow down.</p>
     <p>On touchscreens, use the steering and pedal buttons on the race display.</p>
   </dialog>
 </section>
@@ -69,6 +70,10 @@ const TEMPLATE = `
   <div class="race-timing">
     <div class="times">
       <b class="clock" data-ref="time">0:00.00</b>
+      <div class="flight-panel" data-ref="flightPanel" hidden>
+        <strong data-ref="flightTitle"></strong>
+        <div data-ref="ringLights"></div>
+      </div>
       <span class="splits"><span>Lap <em data-ref="current">0:00.00</em></span><span>Best <em data-ref="best">-:--.--</em></span></span>
     </div>
     <div class="count" data-ref="count" aria-live="assertive">
@@ -124,7 +129,7 @@ const TEMPLATE = `
 <section class="overlay results" data-ref="results" role="dialog" aria-modal="true" aria-labelledby="results-title">
   <div class="card">
     <header><p class="medal" data-ref="medal"></p><h2 id="results-title" data-ref="resultTitle"></h2></header>
-    <div class="totals"><p>Race time <b data-ref="total"></b></p><p>Best lap <b data-ref="fastest"></b></p></div>
+    <div class="totals"><p>Race time <b data-ref="total"></b></p><p>Best lap <b data-ref="fastest"></b></p><p>Rings <b data-ref="rings"></b></p></div>
     <p class="record" data-ref="record"></p>
     <table><thead><tr><th>Pos</th><th>Driver</th><th>Best lap</th><th>Time</th></tr></thead><tbody data-ref="rows"></tbody></table>
     <p class="note" data-ref="note">Times marked "est." belong to racers who were still on track.</p>
@@ -212,21 +217,27 @@ export function createUI(root, { track, onSelectCourse, onStart, onRestart, onRe
   el.courseOutline.append(outline);
   const base = [shape('path', { class: 'map-edge' }), shape('path', { class: 'map-road' })];
   const gap = shape('path', { fill: 'none', stroke: '#ff2d55', 'stroke-width': 16 });
+  const flightPath = shape('path', { fill: 'none', stroke: '#50e9ff', 'stroke-width': 12 });
   const startLine = shape('line', { class: 'map-line' });
   function setTrack(next) {
     track = next;
     text('courseName', track.name);
     text('courseCount', `${courses.indexOf(track.id) + 1}/${courses.length}`);
     text('intro', track.intro);
+    el.ringLights.replaceChildren(...track.jet.gates.map(() => document.createElement('i')));
     el.courseSwitch.title = `Switch to ${COURSES[otherCourse()].name}`;
     el.courseSwitch.setAttribute('aria-label', el.courseSwitch.title);
-    const xs = track.samples.map(p => -p.x), ys = track.samples.map(p => -p.z);
+    const { from, to } = track.jet;
+    const arc = Array.from({ length: 121 }, (_, i) => track.jetPoint(from + (to - from) * i / 120));
+    const points = [...track.samples, ...arc];
+    const xs = points.map(p => -p.x), ys = points.map(p => -p.z);
     const minX = Math.min(...xs) - 24, minY = Math.min(...ys) - 24;
     const bounds = `${minX} ${minY} ${Math.max(...xs) + 24 - minX} ${Math.max(...ys) + 24 - minY}`;
     el.map.setAttribute('viewBox', bounds);
     el.courseOutline.setAttribute('viewBox', bounds);
     const path = points => 'M' + points.map(p => `${(-p.x).toFixed(1)} ${(-p.z).toFixed(1)}`).join('L');
-    outline.setAttribute('d', path(track.samples.filter((_, i) => i % 4 === 0)) + 'Z');
+    flightPath.setAttribute('d', path(arc));
+    outline.setAttribute('d', path(track.samples.filter((_, i) => i % 4 === 0)) + 'Z' + path(arc));
     gap.setAttribute('d', path(track.samples.filter(p => p.s > track.jump.lip && p.s < track.jump.end)));
     const start = track.samples[0];
     for (const [key, value] of Object.entries({ x1: -start.x + start.rx * 17, y1: -start.z + start.rz * 17,
@@ -308,6 +319,7 @@ export function createUI(root, { track, onSelectCourse, onStart, onRestart, onRe
     text('resultTitle', place === 1 ? 'Race won' : 'Race results');
     text('total', formatTime(me?.time));
     text('fastest', formatTime(me?.best));
+    text('rings', `${game.player.rings} / ${track.jet.gates.length * LAPS}`);
     const { record } = game;
     el.record.hidden = !record;
     if (record) {
@@ -348,6 +360,25 @@ export function createUI(root, { track, onSelectCourse, onStart, onRestart, onRe
 
   function updateHud(game, dt) {
     const k = game.player;
+    const flight = k.flight?.jet ? k.flight : null;
+    const approach = !k.flight && track.jet.from > k.s && track.jet.from - k.s < 110;
+    el.flightPanel.hidden = !flight && !approach;
+    if (!el.flightPanel.hidden) {
+      const gate = flight && track.jet.gates[flight.next];
+      const aim = !gate ? 'Landing' : Math.abs(gate.lateral - k.lateral) < gate.radius * .7
+        ? 'Aligned' : gate.lateral < k.lateral ? '← Left' : 'Right →';
+      text('flightTitle', flight ? `${aim}  ·  ${flight.hits} / ${track.jet.gates.length} rings` : 'Launch ahead · Steer through rings');
+      el.ringLights.hidden = !flight;
+      if (!flight || !flight.next) {
+        for (const light of el.ringLights.children) light.className = '';
+      } else {
+        for (const event of game.events) {
+          if (event.kart === k && (event.type === 'ring' || event.type === 'miss')) {
+            el.ringLights.children[flight.next - 1].className = event.type;
+          }
+        }
+      }
+    }
     const speed = Math.round(Math.abs(k.speed) * 3.6);
     text('speed', String(speed));
     const dial = (Math.min(1, speed / 300) * 100).toFixed(1);
@@ -426,6 +457,7 @@ export function createUI(root, { track, onSelectCourse, onStart, onRestart, onRe
         banner(e.kart.lap === LAPS - 1 ? 'Final lap' : `Lap ${e.kart.lap + 1}`, `${isBest ? 'Best yet' : 'Last lap'} ${formatTime(latest)}`);
       }
       if (state !== 'paused' && bannerLeft > 0) bannerLeft -= dt;
+      if (!el.flightPanel.hidden || game.goTimer > 0) bannerLeft = 0;
       if (bannerLeft <= 0) el.banner.classList.remove('show');
       if (state === 'finished') {
         resultsDelay -= dt;

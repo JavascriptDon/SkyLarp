@@ -14,7 +14,8 @@ const sessions = new Map();
 function courseSession(id) {
   if (!sessions.has(id)) {
     sessions.set(id, createGame(createTrack(id), {
-      controller: createAI(), items: createItems(), ghosts: createGhostStore(undefined, id),
+      // The airborne detour adds distance. Keep earlier road-only records intact.
+      controller: createAI(), items: createItems(), ghosts: createGhostStore(undefined, 'jet.' + id),
     }));
   }
   return sessions.get(id);

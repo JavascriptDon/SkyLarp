@@ -3,6 +3,7 @@ import { createCircuit } from './circuit.js';
 import { createEffects, createItems } from './effects.js';
 import { createFinish } from './finish.js';
 import { createReflection } from './reflection.js';
+import { createPlanet } from './planet.js';
 import { createHazards } from './hazards.js';
 import { createGhostKart, createKarts } from './karts.js';
 import { createScenery } from './scenery.js';
@@ -20,10 +21,11 @@ export function createWorld(track, renderer = null) {
   const hazards = createHazards(track);
   const effects = createEffects();
   const items = createItems(track);
+  const planet = createPlanet(track);
   const raceObjects = new THREE.Group();
-  raceObjects.add(hazards.group, scenery.group, ghost.group, items.group, effects.group);
+  raceObjects.add(hazards.group, scenery.group, ghost.group, items.group, effects.group, planet.group);
   scene.add(circuit.group, karts.group, raceObjects);
-  return { scene, sky, raceObjects, circuit, scenery, hazards, karts, ghost, effects, items };
+  return { scene, sky, raceObjects, circuit, scenery, hazards, karts, ghost, effects, items, planet };
 }
 
 export function createCameraRig(track) {
@@ -38,12 +40,13 @@ export function createCameraRig(track) {
   let shake = 0;
   let air = 0;
   let soar = 0;			   
+  let jetBlend = 0;
   let last = { x: 0, z: 0, state: '' };
 
   function chase(kart, game, dt, size) {
     const teleported = Math.hypot(kart.x - last.x, kart.z - last.z) > 12;
     if (last.state === 'menu' || (game.state === 'countdown' && (last.state !== 'countdown' && last.state !== 'paused'))) {
-      heading = kart.heading; height = kart.y; intro = 0; distance = 7.4;
+      heading = kart.heading; height = kart.y; intro = air = soar = jetBlend = shake = 0; distance = 7.4;
     } else if (teleported) { heading = kart.heading; height = kart.y; }
     intro = Math.min(1, intro + dt / 2.3);
 
@@ -55,7 +58,9 @@ export function createCameraRig(track) {
     const fast = kart.boosting || kart.turbo > 0;
     const pace = clamp(kart.speed / 54, 0, 1.6);
     // Long flights swing the camera out to the side for the drama shot.
-    air = damp(air, kart.flight || (kart.airborne && kart.airTime > 0.18) ? 1 : 0, 4, dt);
+    const jet = kart.flight?.jet;
+    jetBlend = damp(jetBlend, jet ? 1 : 0, 10, dt);
+    air = damp(air, !jet && (kart.flight || (kart.airborne && kart.airTime > 0.18)) ? 1 : 0, 4, dt);
     distance = damp(distance, 7.1 + pace * 1.05 + (fast ? 1.1 : 0), 4, dt);
     // The golden leap pulls further back, to show the bridge passing underneath.
     soar = damp(soar, kart.flight?.golden ? 1 : 0, 4, dt);									  
@@ -65,7 +70,7 @@ export function createCameraRig(track) {
     const e = smooth(0, 1, intro);
     const swing = (1 - e) * 2.5;
     const angle = heading + Math.PI - swing + air * 0.55;
-    const r = lerp(5.6, distance + portrait * 2 + air * 3 + soar * 4, e);
+    const r = lerp(5.6, lerp(distance + portrait * 2 + air * 3 + soar * 4, 10.6 + portrait * 2, jetBlend), e);
     const x = kart.x + Math.sin(angle) * r;
     const z = kart.z + Math.cos(angle) * r;
     let y = height + lerp(1.5, 3.15, e) + air * 1.6 + soar * 2.5;
@@ -80,7 +85,21 @@ export function createCameraRig(track) {
     camera.position.set(x + Math.sin(t * 53) * rumble * 0.5, y + Math.sin(t * 61) * rumble * 0.5, z);
     const ahead = lerp(0, 5.5, e);
     look.set(kart.x + Math.sin(heading) * ahead, lerp(height, kart.y, 0.7) + lerp(0.9, 1.35, e), kart.z + Math.cos(heading) * ahead);
-    if (track.loop && track.inside(kart.s, track.loop)) {
+    if (jet) {
+      // Follow the flight axis so steering stays aligned with the ring openings.
+      height = kart.y;
+      heading = kart.heading;
+      const pitch = kart.flight.pitch;
+      const lift = 3.15 + jetBlend * 1.05;
+      const back = r * Math.cos(pitch) + lift * Math.sin(pitch);
+      camera.position.set(kart.x - Math.sin(heading) * back,
+        kart.y + lift * Math.cos(pitch) - r * Math.sin(pitch), kart.z - Math.cos(heading) * back);
+      // Circuit distance is compressed in the air. Aim in physical metres.
+      const forward = 8 * Math.cos(pitch);
+      look.set(kart.x + Math.sin(heading) * forward, kart.y + 1.2 + 8 * Math.sin(pitch),
+        kart.z + Math.cos(heading) * forward);
+      camera.up.set(0, 1, 0);
+    } else if (track.loop && track.inside(kart.s, track.loop)) {
       const back = z - kart.z;
       const lift = lerp(1.5, 3.15, e);
       const forward = Math.cos(heading) * ahead;
@@ -94,13 +113,16 @@ export function createCameraRig(track) {
   }
 
   function celebrate(kart, dt, size) {
-    orbit += dt * 0.28;
-    const a = kart.heading + 0.5 + orbit;
-    const r = size.w < size.h ? 9 : 7;
+    if (last.state !== 'finished') {
+      orbit = Math.atan2(camera.position.x - kart.x, camera.position.z - kart.z) - kart.heading;
+    }
+    orbit += dt * 1.65;
+    const a = kart.heading + orbit;
+    const r = size.w < size.h ? 8 : 6;
     const x = kart.x + Math.sin(a) * r;
     const z = kart.z + Math.cos(a) * r;
     const k = 1 - Math.exp(-3 * dt);
-    camera.position.lerp(look.set(x, kart.y + 2.4, z), last.state === 'finished' ? k : k * 0.5);
+    camera.position.lerp(look.set(x, kart.y + 2.4, z), k);
     look.set(kart.x, kart.y + 1.1, kart.z);
     camera.lookAt(look);
     fov = damp(fov, 56, 3, dt);
@@ -230,16 +252,17 @@ export function createView(canvas, track) {
       world.raceObjects.visible = !menu;
       world.karts.update(menu ? [player] : karts, still, game.state === 'racing');
       world.circuit.update(game);
+      rig.update(game, player, dt, size);
+      const { camera } = rig;
       if (!menu) {
-        world.ghost.update(game.ghost, player, still);
+        world.ghost.update(game.ghost, player, still, camera);
         world.items.update(game.items, still);
         world.effects.update(game, world.karts.models, still);
         world.hazards.update(game);
         world.scenery.update(clock.value);
+        world.planet.update(game);
       }
-      rig.update(game, player, dt, size);
-
-      const { camera } = rig;
+      world.karts.occlude(camera);
       focus.set(player.x + Math.sin(player.heading) * 22, player.y, player.z + Math.cos(player.heading) * 22);
       world.sky.update(focus, camera);
       world.effects.setScale((pixels.y * 0.5) / Math.tan((camera.fov * Math.PI) / 360));

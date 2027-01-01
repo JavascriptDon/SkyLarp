@@ -55,7 +55,7 @@ export function createGame(track, { seed = null, opponents = RACERS.length - 1, 
   function record() {
     const { player } = game;
     if (player.finished || game.time - frames[frames.length - 1][0] >= GHOST_INTERVAL - 1e-6) frames.push(ghostFrame(player, game.time));
-    game.ghost = game.best && ghostAt(game.best, game.time, track.length);
+    game.ghost = game.best && ghostAt(game.best, game.time, track.length, track);
   }
 
   function keepIfFastest() {
@@ -68,7 +68,7 @@ export function createGame(track, { seed = null, opponents = RACERS.length - 1, 
     ghosts?.save(game.best);
   }
 
-  game.start = () => { setup(); game.ghost = game.best && ghostAt(game.best, 0, track.length); shine(); game.countdown = 3.5; game.state = 'countdown'; };
+  game.start = () => { setup(); game.ghost = game.best && ghostAt(game.best, 0, track.length, track); shine(); game.countdown = 3.5; game.state = 'countdown'; };
   game.toMenu = () => { setup(); game.state = 'menu'; };
   game.pause = () => {
     if (game.state === 'racing' || game.state === 'countdown') { resumeTo = game.state; game.state = 'paused'; }
@@ -114,6 +114,7 @@ export function createGame(track, { seed = null, opponents = RACERS.length - 1, 
       if (kart.finished && kart.isPlayer) input = NO_INPUT;
       const speedScale = controller && !kart.isPlayer ? controller.speedScale(kart, game) : 1;
       const result = updateKart(kart, input, dt, track, speedScale);
+      if (result.jetEvent) game.events.push({ type: result.jetEvent, kart, hits: result.hits });
       if (result.turboStarted) game.events.push({ type: 'boost', kart, level: result.turboStarted });
       if (result.hitWall > 6) game.events.push({ type: 'wall', kart });
       if (result.fell) game.events.push({ type: 'fall', kart });

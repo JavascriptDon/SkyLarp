@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { angleDelta, canvasTexture, clock, damp, glowTexture, lerp, limb, merge, paint, put } from './util.js';
+import { angleDelta, canvasTexture, clamp, clock, damp, glowTexture, lerp, limb, merge, paint, put, smooth } from './util.js';
 import { racerBody } from './racer-body.js';
+import { createJet } from './jet.js';
 
 const WHEELS = [[0.98, 0.37, 1.02, 0.37, true], [-0.98, 0.37, 1.02, 0.37, true], [1, 0.45, -0.95, 0.49, false], [-1, 0.45, -0.95, 0.49, false]];
 
@@ -93,15 +94,19 @@ function buildModel(kart, wheels) {
 
   const neon = new THREE.Color(accent).multiplyScalar(2.4);
   const { head, eyes } = racerBody(chassis, kart, neon);
+  const deploy = createJet(chassis, kart);
+  // Rival tyres share geometry but need independent opacity near the camera.
+  const rubber = wheels[0].isMesh ? wheels[0].material.clone() : null;
 
   const wheelMeshes = WHEELS.map(([x, r, z, , front], i) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, r, z);
     const mesh = wheels[i].clone();
+    if (rubber) mesh.material = rubber;
     mesh.castShadow = true;
     pivot.add(mesh);
     root.add(pivot);
-    return { pivot, mesh, r, front };
+    return { pivot, mesh, x, r, front };
   });
 
   // Light pooled on the road, plus a soft contact shadow; both stay on the ground during jumps.
@@ -141,12 +146,26 @@ function buildModel(kart, wheels) {
   bubble.visible = false;
   root.add(bubble);
 
-  return { root, chassis, head, eyes, wheels: wheelMeshes, floor, under, flames, bubble, spinAngle: 0, driftYaw: 0, pitch: 0, roll: 0, lean: 0, squash: 0, power: 0, lastY: kart.y, wasAirborne: false };
+  const fade = new Set();
+  if (kart.id !== 0) {
+    root.traverse(o => {
+      if (!o.isMesh || o === bubble) return;
+      // Smooth alpha avoids the stippled silhouette of a near-camera driver.
+      o.material.transparent = true;
+      fade.add(o.material);
+    });
+  }
+  return { root, chassis, head, eyes, wheels: wheelMeshes, floor, under, flames, bubble, deploy, fade, span: 0, previousHeading: kart.heading, spinAngle: 0, driftYaw: 0, pitch: 0, roll: 0, lean: 0, squash: 0, power: 0, wasAirborne: false };
 }
 
 function createPose(track) {
   const loopAxis = new THREE.Vector3(1, 0, 0);
   return function pose(m, k, dt, moving) {
+    const jet = k.flight?.jet;
+    const progress = jet ? k.flight.progress : 0;
+    // Use distance rather than frame count so ghosts fold on the same beat.
+    m.span = smooth(0, .079, Math.min(progress, 1 - progress));
+    const gear = smooth(.02, .64, m.span);
     const speed = moving ? k.speed : 0;
     const level = track.frame(k.s);
     const facing = Math.cos(k.heading - level.heading);
@@ -154,19 +173,22 @@ function createPose(track) {
     const onRamp = (track.rampHeight(k.s + 0.4, lateral) - track.rampHeight(k.s - 0.4, lateral)) / 0.8;
     const slope = k.airborne ? Math.max(-0.35, Math.min(0.35, (k.vy ?? 0) * 0.025)) : (level.slope + (Math.abs(onRamp) < 0.3 ? onRamp : 0)) * facing;
     const onLoop = track.loop && track.inside(k.s, track.loop);
-    m.pitch = onLoop ? 0 : damp(m.pitch, -Math.atan(slope), 11, dt);
+    m.pitch = jet ? -k.flight.pitch : onLoop ? 0 : damp(m.pitch, -Math.atan(slope), 11, dt);
     m.driftYaw = damp(m.driftYaw, k.drifting ? -k.driftDir * 0.36 : 0, 8, dt);
     if (k.spin > 0) m.spinAngle += dt * 13;
     else m.spinAngle = damp(angleDelta(0, m.spinAngle), 0, 9, dt);
 
     m.root.position.set(k.x, k.y, k.z);
-    const bankRoll = -Math.atan(track.bankAt(k.s)) * facing;
+    const bankRoll = jet ? 0 : -Math.atan(track.bankAt(k.s)) * facing;
     m.root.rotation.set(m.pitch, k.heading + m.driftYaw + m.spinAngle, bankRoll);
     if (onLoop) m.root.rotateOnWorldAxis(loopAxis, Math.atan2(level.upZ, level.upY));
 
     const fast = k.boosting || k.turbo > 0;
     const pace = Math.min(1, Math.abs(speed) / 54);
-    m.roll = damp(m.roll, -k.steer * 0.085 * pace - (k.drifting ? k.driftDir * 0.07 : 0), 9, dt);
+    const turn = dt > 0 ? angleDelta(m.previousHeading, k.heading) / dt : 0;
+    m.previousHeading = k.heading;
+    const bank = clamp(.55 * k.steer - .19 * turn, -.78, .78);
+    m.roll = damp(m.roll, jet ? m.span * bank : -k.steer * .085 * pace - (k.drifting ? k.driftDir * .07 : 0), 9, dt);
     m.lean = damp(m.lean, fast ? -0.055 : 0, 7, dt);
     if (m.wasAirborne && !k.airborne) m.squash = 0.34;
     m.wasAirborne = k.airborne;
@@ -178,14 +200,20 @@ function createPose(track) {
     const glance = !moving && k.isPlayer ? 0.36 + Math.sin(t * 1.4) * 0.065 : -k.steer * 0.42;
     m.head.rotation.y = damp(m.head.rotation.y, glance, 9, dt);
     m.eyes.scale.y = Math.min(1, 0.09 + Math.abs((t + k.id) % 4.6 - 3.8) * 11);
-    m.head.rotation.z = -m.roll * 1.5;
+    m.head.rotation.z = -m.roll * (jet ? .32 : 1.5);
 
     for (const w of m.wheels) {
+      w.pivot.visible = gear < 1;
+      w.pivot.position.x = w.x * (1 - .72 * gear);
+      w.pivot.position.y = w.r + .14 * gear;
+      w.pivot.rotation.z = Math.sign(w.x) * gear * Math.PI / 2;
+      w.pivot.scale.setScalar(1 - .63 * gear);
       w.mesh.rotation.x = (w.mesh.rotation.x + (speed / w.r) * dt) % (Math.PI * 2);
       if (w.front) w.pivot.rotation.y = -k.steer * 0.42 + (k.drifting ? k.driftDir * 0.3 : 0);
     }
 
     m.power = damp(m.power, fast ? 1 : 0, fast ? 18 : 7, dt);
+    m.deploy(m.span, m.power, k.steer);
     m.flames.visible = m.power > 0.05;
     m.flames.scale.set(1, 1, m.power * (0.95 + Math.sin(t * 63 + k.id) * 0.2 + Math.sin(t * 41) * 0.12));
     // Scaling happens about the exhaust tips rather than the kart's centre.
@@ -220,7 +248,7 @@ export function createGhostKart(track) {
 
   return {
     group,
-    update(ghost, player, dt) {
+    update(ghost, player, dt, camera) {
       group.visible = false;
       if (!ghost) return;
       const k = { ...ghost, id: 0, color: player.color, accent: player.accent, boosting: false, turbo: 0, shield: 0 };
@@ -232,7 +260,8 @@ export function createGhostKart(track) {
       pose(model, k, dt, true);
       // Fade out when it overlaps the player, so it never hides the kart being driven.
       const gap = Math.hypot(k.x - player.x, k.y - player.y, k.z - player.z);
-      material.opacity = 0.5 * Math.max(0, Math.min(1, (gap - 1.5) / 4));
+      const eye = camera ? model.root.position.distanceTo(camera.position) : Infinity;
+      material.opacity = .5 * smooth(1.5 + model.span, 5.5, gap) * smooth(3.5, 6, eye);
       group.visible = material.opacity > 0;
     },
   };
@@ -243,9 +272,34 @@ export function createKarts(track) {
   const models = [];
   let rivals;
   const pose = createPose(track);
+  const sight = new THREE.Line3();
+  const center = new THREE.Vector3(), nearest = new THREE.Vector3();
 
   return {
     group, models,
+    // A faster rival can pass through the chase camera. Fade only the
+    // obstructing part of the pack between the eye and the player's seat.
+    occlude(camera) {
+      sight.start.copy(camera.position);
+      const hero = models[0].root;
+      sight.end.set(0, 1, 0).applyQuaternion(hero.quaternion).add(hero.position);
+      for (let i = 1; i < models.length; i++) {
+        const m = models[i];
+        if (!m.root.visible) continue;
+        // Racer height follows the chassis, including at the top of the loop.
+        center.set(0, 1, 0).applyQuaternion(m.root.quaternion).add(m.root.position);
+        const t = sight.closestPointToPointParameter(center, true);
+        sight.at(t, nearest);
+        const clearance = center.distanceTo(nearest);
+        const radius = 2.55 + m.span * 1.55;
+        const near = smooth(radius + .75, radius + 2, center.distanceTo(camera.position));
+        const opacity = near * smooth(1.7 + m.span * 1.5, radius, clearance);
+        m.root.visible = opacity > .01;
+        if (!m.root.visible) m.floor.visible = false;
+        for (const mat of m.fade) mat.opacity = opacity;
+        m.bubble.material.uniforms.uPower.value *= opacity;
+      }
+    },
     update(karts, dt, moving) {
       karts.forEach((k, i) => {
         if (!models[i]) {

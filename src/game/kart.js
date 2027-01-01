@@ -1,5 +1,6 @@
 import { PHYSICS as P, KART_RADIUS, SURFACES } from './config.js';
 import { clamp, wrapAngle, wrapDelta } from './math.js';
+import { pilotJet, takeOff } from './jet.js';
 
 export const NO_INPUT = Object.freeze({
   throttle: 0, brake: 0, steer: 0, drift: false, boost: false, useItem: false, reset: false,
@@ -22,7 +23,7 @@ export function createKart(track, id, info, s, lateral) {
     trackIndex: loc.index, s: loc.s, lateral: loc.lateral,
     // race bookkeeping
     dist: s - track.length, lap: 0, nextCheckpoint: 1, lapStart: 0, lapTimes: [],
-    finished: false, finishTime: 0, position: id + 1,
+    finished: false, finishTime: 0, position: id + 1, rings: 0,
   };
 }
 
@@ -100,6 +101,7 @@ export function updateKart(kart, input, dt, track, speedScale = 1) {
   kart.shield = Math.max(0, kart.shield - dt);
   kart.itemCooldown = Math.max(0, kart.itemCooldown - dt);
   kart.bounce = Math.max(0, kart.bounce - dt);
+  if (kart.flight?.jet) return pilotJet(kart, input, dt, track, speedScale);
   if (kart.flight) return fly(kart, dt, track);
 
   const fx = Math.sin(kart.heading);
@@ -319,6 +321,10 @@ export function updateKart(kart, input, dt, track, speedScale = 1) {
     fuelled = true;
   }
 
+  if (!kart.falling && kart.s >= track.jet.from && kart.s - travelled < track.jet.from) {
+    const excess = takeOff(kart, track);
+    return { travelled: travelled - excess, jetEvent: 'jet', hits: 0 };
+  }
   return { travelled, hitWall, turboStarted, landed, fell, launched, fuelled, hoop };
 }
 

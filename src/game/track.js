@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
+import { createJetRoute } from './jet.js';
 import { CHECKPOINTS, LAPS, MEGA_JUMP, PHYSICS, ROAD_HALF_WIDTH, WALL_OFFSET } from './config.js';
 import { clamp, mod, seededRandom, wrapDelta } from './math.js';
 
@@ -34,9 +35,9 @@ const FINISHES = {
 const SAMPLES = 1100;
 
 export const COURSES = {
-  ring: { name: 'Kepler Ring', intro: 'Take the express line through the belt or run the cargo lane for a power-up.' },
-  velocity: { name: 'Kepler Velocity', intro: 'Build speed on the 250-metre opening straight. Carry it through the long banked turns.' },
-  loop: { name: 'Kepler Loop', intro: 'Go wheel-to-wheel through a 48-metre vertical loop, then pick your line through the belt.' },
+  ring: { name: 'Kepler Ring', intro: 'Drift through the asteroid belt, then take flight through a molten core.' },
+  velocity: { name: 'Kepler Velocity', intro: 'Launch down a 250-metre straight and thread the rings of a plasma-green planet.' },
+  loop: { name: 'Kepler Loop', intro: 'Climb the 48-metre loop, then fly the tightest slalom through a violet core.' },
 };
 
 /** What one side of a fork can offer. half is half the road width; lift raises or dips it. */
@@ -422,6 +423,7 @@ export function createTrack(id = 'ring') {
     forkAt, lane, liftAt, liftSlope, homeLateral, keepOnRoad, frame, pointAt, locate, rampHeight, bankAt, waveAt, hasDeck, isOpen, surfaceAt, respawnAt,
     collapseState, rampAt, padLateral, cannonOpen, hazardSpheres, shuffle, mark, inside,
   });
+  Object.assign(track, createJetRoute(track));
   shuffle(1);
   return track;
 }

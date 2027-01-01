@@ -5,6 +5,10 @@ export function soundFor(event, player) {
   if (event.type === 'count' || event.type === 'go') return event.type;
   if (event.kart !== player) return null;
   switch (event.type) {
+    case 'jet': return 'cannon';
+    case 'ring': return 'blocked';
+    case 'miss': return 'wall';
+    case 'touchdown': return 'smooth';
     case 'hoop': return 'turbo2';
     case 'boost': return event.level === 2 ? 'turbo2' : 'turbo1';
     case 'use': return `use-${event.item}`;

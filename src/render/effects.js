@@ -215,6 +215,8 @@ export function createEffects() {
       for (const e of game.events) {
         const k = e.kart;
         if (!k) continue;
+        if (e.type === 'jet' || e.type === 'ring') burst(k, ['#42eaff', '#ccfffa'], 32, 8, { life: .35, size: .46, grow: -.35 });
+        if (e.type === 'miss') burst(k, ['#ff591e', '#ffc34a'], 14, 6, { life: .25, size: .38, grow: -.24 });
         if (e.type === 'boost') burst(k, [k.accent, '#ffffff'], 18, 5, { life: 0.4, size: 0.42, drag: 2 });
         if (e.type === 'bounce') burst(k, ['#ff3d6e', '#ffffff', P.sun], 30, 9, { life: 0.7, size: 0.45, gravity: 10 });
         if (e.type === 'land') burst(k, e.quality === 'smooth' ? [P.mint, '#ffffff', P.sun] : ['#cdbcff'], e.quality === 'smooth' ? 40 : 18, 9, { life: 0.5, size: 0.4, gravity: 8, drag: 1 });

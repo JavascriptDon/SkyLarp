@@ -506,6 +506,36 @@ kbd { color: #eaf5ff; background: #18283a; border: 1px solid #607489; border-bot
 }
 
 .race-timing { display: contents; }
+.flight-panel { color: var(--sea); font-size: 13px; margin-top: 4px; }
+.times:has(.flight-panel:not([hidden])) .splits { display: none; }
+.flight-panel div { display: flex; justify-content: center; gap: 7px; margin: 6px 0 2px; }
+.flight-panel i { width: 12px; height: 12px; border: 2px solid #9ed7ff82; border-radius: 50%; }
+.flight-panel .ring { border-color: var(--sea); background: var(--sea); box-shadow: 0 0 8px #64edff99; }
+.flight-panel .miss { border-color: var(--coral); background: linear-gradient(45deg,transparent 40%,var(--coral) 40% 60%,transparent 60%); }
+.slot:not(.full) { display: none; }
+.totals { gap: clamp(10px, 3vw, 32px); }
+.totals b { font-size: clamp(17px, 4vw, 25px); }
+#ui .medal { color: var(--ink); }
+@media (max-height: 730px), (max-width: 1500px) {
+  .results .card { padding: 18px 22px; }
+  .results header { gap: 10px; }
+  #ui .results .medal { width: 52px; height: 52px; font-size: 18px; border-width: 2px; }
+  .results h2 { font-size: 24px; }
+  .totals { margin: 10px 0; }
+  .results td { padding-block: 5px; }
+  .results footer { margin-top: 10px; gap: 8px; }
+  .results .button { min-height: 42px; font-size: 16px; padding: 8px 10px; }
+}
+.count[data-lit='go'] i { background: #4dff88; }
+@media (min-width: 601px) and (min-height: 561px) {
+  .banner, .count, .wrong { top: calc(var(--top) + 80px); }
+  .banner { left: 50%; right: auto; transform: translateX(-50%); width: max-content; max-width: 42vw; padding: 9px 18px; background: #07111dee; border-radius: 9px; animation: none; }
+  .banner b { font-size: clamp(17px, 2vw, 27px); font-weight: 800; }
+  .banner span { font-size: 14px; }
+  .count b, .count b.word { font-size: clamp(40px, 7vh, 78px); }
+  .lights i { width: 21px; height: 21px; }
+  .lights { padding: 7px 10px; }
+}
 @media (max-width: 600px), (max-height: 560px) and (orientation: landscape) {
   .standing .place {
     width: max-content; align-items: center; gap: 5px; padding: 3px 7px;
@@ -521,6 +551,9 @@ kbd { color: #eaf5ff; background: #18283a; border: 1px solid #607489; border-bot
     width: min(190px, 38vw); pointer-events: none;
   }
   .race-timing > * { position: static; transform: none; max-width: 100%; }
+  .flight-panel { font-size: 11px; }
+  .flight-panel div { gap: 4px; }
+  .flight-panel i { width: 9px; height: 9px; }
   .race-timing:has(.show) .splits { display: none; }
   .race-timing .banner, .race-timing .count, .race-timing .wrong {
     width: fit-content; padding: 4px 8px; border-radius: 6px; animation: none;

@@ -86,6 +86,13 @@ export function createAI() {
     drive(kart, game, dt, random) {
       const brain = brains.get(kart.id);
       const { track } = game;
+      if (kart.flight?.jet) {
+        const gate = track.jet.gates[kart.flight.next];
+        const target = gate ? gate.lateral + brain.lane * .43 : 0;
+        const error = target - kart.lateral;
+        return { ...NO_INPUT, throttle: 1, steer: clamp(error * .32, -1, 1),
+          boost: brain.daring && Math.abs(error) < 2 && kart.boostMeter > .25 };
+      }
       const toJump = wrapDelta(track.jump.lip - kart.s, track.length);
       const jumping = toJump > -2 && toJump < 120;
 
